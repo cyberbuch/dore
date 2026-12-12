@@ -1,5 +1,5 @@
 use crate::i18n;
-use crate::models::{available_stock, format_price, Product, LOW_STOCK_THRESHOLD};
+use crate::models::{available_stock, Product, LOW_STOCK_THRESHOLD};
 use dioxus::prelude::*;
 
 #[component]
@@ -119,11 +119,18 @@ pub fn ProductCard(product: Product) -> Element {
         .map(|c| c.name.clone())
         .unwrap_or_default();
 
+    let available = available_stock(product.stock_quantity, product.reserved_quantity);
+    let pid = product.id.clone();
+    let pname = product.name.clone();
+    let pprice = product.price;
+    let pimages = product.images.clone();
+    let pstock = product.stock_quantity;
+
     rsx! {
-        Link {
-            to: "/products/{product.id}",
-            class: "product-card",
-            div { class: "product-thumb",
+        // Външният контейнер не е Link — бутонът „В количката“ не трябва да
+        // заличава навигация към продукта.
+        div { class: "product-card",
+            Link { to: "/products/{product.id}", class: "product-thumb",
                 ProductImage { images: product.images.clone(), name: product.name.clone() }
                 div { class: "product-thumb-badges",
                     StockBadge { stock_quantity: product.stock_quantity, reserved_quantity: product.reserved_quantity }
@@ -131,14 +138,24 @@ pub fn ProductCard(product: Product) -> Element {
             }
             div { class: "product-body",
                 if !category_name.is_empty() {
-                    span { class: "product-category", "{category_name}" }
+                    Link { to: "/products", class: "product-category", "{category_name}" }
                 }
-                h3 { class: "product-name", "{product.name}" }
+                Link { to: "/products/{product.id}", class: "product-name-link",
+                    h3 { class: "product-name", "{product.name}" }
+                }
                 div { class: "product-rating",
                     StarRating { rating: product.avg_rating }
                     span { class: "muted small", "({product.review_count})" }
                 }
-                div { class: "product-price", "{format_price(product.price)}" }
+                div { class: "product-price", "{i18n::money(product.price)}" }
+                button {
+                    class: "btn btn-primary btn-sm product-add",
+                    disabled: available == 0,
+                    onclick: move |_| {
+                        crate::cart::add_to_cart(pid.clone(), pname.clone(), pprice, pimages.clone(), pstock, 1);
+                    },
+                    {i18n::t("catalog.add")}
+                }
             }
         }
     }

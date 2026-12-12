@@ -1,6 +1,10 @@
 pub mod catalog_api;
+pub mod cart_page;
+pub mod checkout;
 pub mod home;
 pub mod login;
 pub mod not_found;
+pub mod order_api;
+pub mod order_detail;
 pub mod product_detail;
 pub mod products;

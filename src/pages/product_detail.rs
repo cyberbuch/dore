@@ -1,7 +1,6 @@
 use crate::components::catalog::{ProductImage, StarRating, StockBadge};
 use crate::components::common::Alert;
 use crate::i18n::{self, tr};
-use crate::models::format_price;
 use crate::pages::catalog_api::get_product;
 use dioxus::prelude::*;
 
@@ -9,6 +8,7 @@ use dioxus::prelude::*;
 pub fn ProductDetail(id: String) -> Element {
     i18n::subscribe();
     let mut selected = use_signal(|| 0usize);
+    let mut qty = use_signal(|| 1i64);
     // id идва като prop от маршрута; за да може футурата да се рестартира
     // при навигация към друг продукт, го мечем в сигнал.
     let mut route_id = use_signal(|| id.clone());
@@ -86,7 +86,7 @@ pub fn ProductDetail(id: String) -> Element {
                                     "{p.avg_rating:.1} (" "{p.review_count}" " " {i18n::t("catalog.reviews_unit")} ")"
                                 }
                             }
-                            div { class: "product-price-lg", "{format_price(p.price)}" }
+                            div { class: "product-price-lg", "{i18n::money(p.price)}" }
                             p { class: "product-description",
                                 if description.trim().is_empty() {
                                     {i18n::t("catalog.no_description")}
@@ -97,6 +97,44 @@ pub fn ProductDetail(id: String) -> Element {
                             div { class: "product-meta",
                                 StockBadge { stock_quantity: p.stock_quantity, reserved_quantity: p.reserved_quantity, show_count: true }
                                 span { class: "muted small", "SKU: " "{code}" }
+                            }
+                            {
+                                let available = crate::models::available_stock(p.stock_quantity, p.reserved_quantity);
+                                let pid = p.id.clone();
+                                let pname = name.clone();
+                                let pprice = p.price;
+                                let pimages = images.clone();
+                                let pstock = p.stock_quantity;
+                                rsx! {
+                                    div { class: "product-buy",
+                                        div { class: "qty-control",
+                                            button {
+                                                class: "icon-btn",
+                                                disabled: qty() <= 1,
+                                                onclick: move |_| qty.set((qty() - 1).max(1)),
+                                                "−"
+                                            }
+                                            span { class: "qty-value", "{qty()}" }
+                                            button {
+                                                class: "icon-btn",
+                                                disabled: available == 0 || qty() >= available,
+                                                onclick: move |_| qty.set((qty() + 1).min(available.max(1))),
+                                                "+"
+                                            }
+                                        }
+                                        button {
+                                            class: "btn btn-primary",
+                                            disabled: available == 0,
+                                            onclick: move |_| {
+                                                crate::cart::add_to_cart(
+                                                    pid.clone(), pname.clone(), pprice,
+                                                    pimages.clone(), pstock, qty(),
+                                                );
+                                            },
+                                            {i18n::t("catalog.add")}
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

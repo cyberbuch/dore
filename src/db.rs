@@ -180,6 +180,48 @@ pub async fn init() -> Result<()> {
     run_migrations().await?;
     seed_admin().await?;
     seed_catalog().await?;
+    seed_coupons().await?;
+    Ok(())
+}
+
+/// Демо купони — само при празна таблица.
+async fn seed_coupons() -> Result<()> {
+    let rows = query("SELECT count() FROM coupon GROUP ALL").await?;
+    let count = rows
+        .first()
+        .and_then(|v| v.get("count"))
+        .and_then(|c| c.as_i64())
+        .unwrap_or(0);
+    if count > 0 {
+        return Ok(());
+    }
+
+    // (код, тип, стойност, минимална поръчка в стотинки, макс. употреби, изтичане)
+    let coupons = [
+        ("SAVE5", "fixed", 5.0, 0i64, 100i64, None),
+        ("WELCOME10", "percentage", 10.0, 2000, 200, Some("time::now() + 30d")),
+        ("OLD20", "percentage", 20.0, 0, 10, Some("time::now() - 1d")),
+    ];
+
+    for (code, kind, value, min_order, max_usage, expires) in coupons {
+        let expires_sql = match expires {
+            Some(expr) => expr.to_string(),
+            None => "NONE".to_string(),
+        };
+        query(&format!(
+            "CREATE coupon SET code = {}, discount_type = {}, discount_value = {}, \
+             min_order_cents = {}, max_usage = {}, used_count = 0, expires_at = {}",
+            crate::db_helpers::sq(code),
+            crate::db_helpers::sq(kind),
+            value,
+            min_order,
+            max_usage,
+            expires_sql
+        ))
+        .await?;
+    }
+
+    info!("Seeded demo coupons: {}", coupons.len());
     Ok(())
 }
 

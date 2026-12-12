@@ -1,6 +1,7 @@
 use dioxus::prelude::*;
 
 mod auth;
+mod cart;
 mod components;
 mod i18n;
 mod models;
@@ -15,9 +16,12 @@ mod db_helpers;
 #[cfg(feature = "server")]
 mod error;
 
+use pages::cart_page::CartPage;
+use pages::checkout::Checkout;
 use pages::home::Home;
 use pages::login::{Login, Register};
 use pages::not_found::NotFound;
+use pages::order_detail::OrderDetail;
 use pages::product_detail::ProductDetail;
 use pages::products::Products;
 
@@ -30,6 +34,12 @@ pub enum Route {
     Products {},
     #[route("/products/:id")]
     ProductDetail { id: String },
+    #[route("/cart")]
+    CartPage {},
+    #[route("/checkout")]
+    Checkout {},
+    #[route("/orders/:id")]
+    OrderDetail { id: String },
     #[end_layout]
     #[route("/login")]
     Login {},
@@ -52,6 +62,7 @@ fn App() -> Element {
         {
             theme::init_from_storage();
             i18n::init_from_storage();
+            cart::init_from_storage();
 
             if let Some(window) = web_sys::window() {
                 if let Ok(Some(storage)) = window.local_storage() {
@@ -109,6 +120,11 @@ fn App() -> Element {
 }
 
 fn main() {
+    // Runtime-то трябва да живее през цялото време на процеса — иначе
+    // фоновите задачи (sweeper) биват отменяни при drop.
+    #[cfg(feature = "server")]
+    let _runtime = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
+
     #[cfg(feature = "server")]
     {
         tracing_subscriber::fmt()
@@ -118,11 +134,26 @@ fn main() {
             )
             .init();
 
-        let runtime = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
-        if let Err(e) = runtime.block_on(db::init()) {
+        if let Err(e) = _runtime.block_on(db::init()) {
             eprintln!("CRITICAL: Database initialization failed: {}", e);
             std::process::exit(1);
         }
+
+        // Фонова почистваща задача: на всеки 60 s освобождава изтекли
+        // резервации и отменя поръчки, които все още чакат плащане.
+        _runtime.spawn(async {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+            loop {
+                tick.tick().await;
+                match pages::order_api::sweep_expired_reservations(100).await {
+                    Ok(n) if n > 0 => {
+                        tracing::info!("reservation sweeper cancelled {} expired order(s)", n)
+                    }
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!("sweeper error: {}", e),
+                }
+            }
+        });
     }
 
     dioxus::launch(App);

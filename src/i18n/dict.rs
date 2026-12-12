@@ -167,4 +167,116 @@ translations! {
     "catalog.stock.in" => { bg: "Налично", en: "In stock" },
     "catalog.stock.low" => { bg: "Малко наличност", en: "Low stock" },
     "catalog.stock.out" => { bg: "Изчерпано", en: "Out of stock" },
+    "catalog.add" => { bg: "В количката", en: "Add to cart" },
+
+    // Навигация/количка
+    "nav.cart" => { bg: "Количка", en: "Cart" },
+    "cart.title" => { bg: "Количка", en: "Shopping cart" },
+    "cart.item" => { bg: "артикул", en: "item" },
+    "cart.items_unit" => { bg: "артикула", en: "items" },
+    "cart.each" => { bg: "по", en: "each" },
+    "cart.remove" => { bg: "Премахни", en: "Remove" },
+    "cart.empty_title" => { bg: "Количката ви е празна", en: "Your cart is empty" },
+    "cart.empty_text" => {
+        bg: "Добавете продукти, за да започнете.",
+        en: "Add some items to get started."
+    },
+    "cart.browse" => { bg: "Разгледай продуктите", en: "Browse products" },
+    "cart.subtotal" => { bg: "Междинна сума", en: "Subtotal" },
+    "cart.shipping" => { bg: "Доставка", en: "Shipping" },
+    "cart.shipping_free" => { bg: "Безплатна", en: "Free" },
+    "cart.total" => { bg: "Общо", en: "Total" },
+    "cart.free_hint" => {
+        bg: "Добавете още {amount} за безплатна доставка.",
+        en: "Add {amount} more for free shipping."
+    },
+    "cart.checkout" => { bg: "Към поръчка", en: "Proceed to checkout" },
+    "cart.continue" => { bg: "Продължи пазаруването", en: "Continue shopping" },
+
+    // Сървърни грешки ( Porъчка/купони )
+    "err.coupon_invalid" => { bg: "Невалиден или изтекъл купон.", en: "Invalid or expired coupon." },
+    "err.coupon_expired" => { bg: "Купонът е изтекъл.", en: "This coupon has expired." },
+    "err.coupon_max_usage" => {
+        bg: "Купонът е изчерпан (максимален брой употреби).",
+        en: "This coupon has reached its usage limit."
+    },
+    "err.coupon_min_order" => {
+        bg: "Поръчката не достига минималната сума за този купон.",
+        en: "The order does not reach the minimum amount for this coupon."
+    },
+    "err.cart_empty" => { bg: "Количката е празна.", en: "Your cart is empty." },
+    "err.order_lines_limit" => {
+        bg: "Поръчката може да съдържа най-много 5 различни продукта.",
+        en: "An order can contain at most 5 different products."
+    },
+    "err.invalid_quantity" => { bg: "Невалидно количество.", en: "Invalid quantity." },
+    "err.product_not_found" => { bg: "Продуктът вече не е наличен.", en: "Product no longer exists." },
+    "err.insufficient_stock" => {
+        bg: "Някой от продуктите няма достатъчна наличност — проверете количката.",
+        en: "Some items do not have enough stock — please review your cart."
+    },
+
+    // Checkout
+    "checkout.title" => { bg: "Поръчка", en: "Checkout" },
+    "checkout.login_required" => {
+        bg: "За да завършите поръчката, моля, влезте в профила си.",
+        en: "Please sign in to finish your order."
+    },
+    "checkout.go_login" => { bg: "Вход", en: "Sign in" },
+    "checkout.address_title" => { bg: "Адрес за доставка", en: "Delivery address" },
+    "checkout.name" => { bg: "Име", en: "Name" },
+    "checkout.phone" => { bg: "Телефон", en: "Phone" },
+    "checkout.street" => { bg: "Улица и номер", en: "Street and number" },
+    "checkout.city" => { bg: "Град", en: "City" },
+    "checkout.country" => { bg: "Държава", en: "Country" },
+    "checkout.address_hint" => {
+        bg: "Адресът се запазва само за тази поръчка.",
+        en: "The address is stored only for this order."
+    },
+    "checkout.coupon_title" => { bg: "Купон", en: "Coupon" },
+    "checkout.coupon_ph" => { bg: "Код на купон", en: "Coupon code" },
+    "checkout.apply" => { bg: "Приложи", en: "Apply" },
+    "checkout.coupon_ok" => { bg: "Купонът е приложен.", en: "Coupon applied." },
+    "checkout.discount" => { bg: "Отстъпка", en: "Discount" },
+    "checkout.summary" => { bg: "Обобщение", en: "Summary" },
+    "checkout.lines" => { bg: "Продукти", en: "Items" },
+    "checkout.place_order" => { bg: "Направи поръчката", en: "Place order" },
+    "checkout.placing" => { bg: "Изпращане…", en: "Placing…" },
+    "checkout.stock_conflict" => {
+        bg: "Някой от продуктите вече няма достатъчна наличност. Прегледайте количката и опитайте отново.",
+        en: "Some items no longer have enough stock. Please review your cart and try again."
+    },
+    "checkout.address_validation" => {
+        bg: "Моля, попълнете всички полета на адреса.",
+        en: "Please fill in all address fields."
+    },
+
+    // Поръчка
+    "orders.title" => { bg: "Поръчка", en: "Order" },
+    "orders.not_found" => { bg: "Поръчката не е намерена.", en: "Order not found." },
+    "orders.code" => { bg: "Номер", en: "Number" },
+    "orders.status" => { bg: "Статус", en: "Status" },
+    "orders.date" => { bg: "Дата", en: "Date" },
+    "orders.product" => { bg: "Продукт", en: "Product" },
+    "orders.qty" => { bg: "К-во", en: "Qty" },
+    "orders.unit_price" => { bg: "Ед. цена", en: "Unit price" },
+    "orders.line_total" => { bg: "Сума", en: "Line total" },
+    "orders.subtotal" => { bg: "Междинна сума", en: "Subtotal" },
+    "orders.discount" => { bg: "Отстъпка", en: "Discount" },
+    "orders.shipping" => { bg: "Доставка", en: "Shipping" },
+    "orders.total" => { bg: "Общо", en: "Total" },
+    "orders.coupon" => { bg: "Купон", en: "Coupon" },
+    "orders.address" => { bg: "Адрес за доставка", en: "Delivery address" },
+    "orders.pending_banner" => {
+        bg: "Поръчката е приета и чака плащане.",
+        en: "The order has been placed and is waiting for payment."
+    },
+    "orders.back_products" => { bg: "Към продуктите", en: "Back to products" },
+    "orders.status.new" => { bg: "Нова", en: "New" },
+    "orders.status.pending_payment" => { bg: "Чака плащане", en: "Pending payment" },
+    "orders.status.paid" => { bg: "Платена", en: "Paid" },
+    "orders.status.in_progress" => { bg: "Обработва се", en: "In progress" },
+    "orders.status.done" => { bg: "Изпълнена", en: "Done" },
+    "orders.status.cancelled" => { bg: "Отменена", en: "Cancelled" },
+    "orders.status.payment_failed" => { bg: "Провалено плащане", en: "Payment failed" },
 }

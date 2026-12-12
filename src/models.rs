@@ -45,7 +45,8 @@ pub fn record_key(id: &str) -> &str {
 // ---------- Каталог ----------
 
 pub const LOW_STOCK_THRESHOLD: i64 = 5;
-pub const CURRENCY_SUFFIX: &str = "лв.";
+/// България е в еврозоната от 2026 г. — валутата е евро.
+pub const CURRENCY_SUFFIX: &str = "€";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
@@ -99,10 +100,14 @@ pub fn available_stock(stock_quantity: i64, reserved_quantity: i64) -> i64 {
     (stock_quantity - reserved_quantity).max(0)
 }
 
-/// Форматира сума в основни единици (цените по мрежата са f64;
-/// целите стотинки се ползват само в аритметиката на сървъра).
-pub fn format_price(amount: f64) -> String {
-    format!("{:.2} {}", amount, CURRENCY_SUFFIX)
+/// Форматира сума в евро според езика: BG — десетична запетая.
+pub fn format_money(amount: f64, locale: crate::i18n::Locale) -> String {
+    let raw = format!("{:.2}", amount);
+    let formatted = match locale {
+        crate::i18n::Locale::Bg => raw.replace('.', ","),
+        crate::i18n::Locale::En => raw,
+    };
+    format!("{} {}", formatted, CURRENCY_SUFFIX)
 }
 
 impl Product {
@@ -165,6 +170,195 @@ fn s(v: &serde_json::Value, key: &str) -> String {
         .to_string()
 }
 
+// ---------- Количка, купони, поръчки ----------
+
+pub const FREE_SHIPPING_OVER_CENTS: i64 = 5000;
+pub const SHIPPING_CENTS: i64 = 599;
+pub const RESERVATION_TTL_SECS: i64 = 15 * 60;
+pub const MAX_ORDER_LINES: usize = 5;
+
+pub const ORDER_STATUS_NEW: &str = "new";
+pub const ORDER_STATUS_PENDING_PAYMENT: &str = "pending_payment";
+pub const ORDER_STATUS_PAID: &str = "paid";
+pub const ORDER_STATUS_IN_PROGRESS: &str = "in-progress";
+pub const ORDER_STATUS_DONE: &str = "done";
+pub const ORDER_STATUS_CANCELLED: &str = "cancelled";
+pub const ORDER_STATUS_PAYMENT_FAILED: &str = "payment_failed";
+
+/// Елемент от клиентската количка. Снимката на продукта е само за показване —
+/// сървърът при поръчка преизчислява цени и наличности.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct CartItem {
+    pub product_id: String,
+    pub quantity: i64,
+    pub name: String,
+    pub price: f64,
+    pub images: Vec<String>,
+    pub stock_quantity: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct AddressSnapshot {
+    pub name: String,
+    pub phone: String,
+    pub street: String,
+    pub city: String,
+    pub country: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct OrderLineReq {
+    pub product_id: String,
+    pub quantity: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct OrderLine {
+    pub product_id: String,
+    pub quantity: i64,
+    /// Единична цена в стотинки към момента на поръчката.
+    pub unit_price_cents: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<Product>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Order {
+    pub id: String,
+    pub code: String,
+    pub user_id: String,
+    pub status: String,
+    pub total_cents: i64,
+    pub discount_cents: i64,
+    pub shipping_cents: i64,
+    pub final_cents: i64,
+    pub coupon_code: Option<String>,
+    pub address: Option<AddressSnapshot>,
+    pub lines: Vec<OrderLine>,
+    pub created_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Coupon {
+    pub id: String,
+    pub code: String,
+    pub discount_type: String,
+    /// За percentage — проценти; за fixed — сума в основни единици.
+    pub discount_value: f64,
+    pub min_order_cents: i64,
+    pub max_usage: i64,
+    pub used_count: i64,
+    pub expires_at: Option<String>,
+}
+
+pub fn shipping_cents(subtotal_cents: i64) -> i64 {
+    if subtotal_cents >= FREE_SHIPPING_OVER_CENTS {
+        0
+    } else {
+        SHIPPING_CENTS
+    }
+}
+
+/// Изчислява отстъпката в стотинки според типа купон.
+pub fn coupon_discount_cents(coupon: &Coupon, total_cents: i64) -> i64 {
+    let discount = match coupon.discount_type.as_str() {
+        "percentage" => ((total_cents as f64) * coupon.discount_value / 100.0).round() as i64,
+        "fixed" => to_cents(coupon.discount_value),
+        _ => 0,
+    };
+    discount.min(total_cents).max(0)
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+pub fn random_alnum(len: usize) -> String {
+    const CHARSET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let mut buf = vec![0u8; len];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        use std::io::Read;
+        let _ = f.read_exact(&mut buf);
+    } else {
+        let seed = unix_now() as u64 ^ ((std::process::id() as u64) << 32);
+        for b in buf.iter_mut() {
+            let x = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            *b = (x >> 33) as u8;
+        }
+    }
+    buf.iter()
+        .map(|b| CHARSET[(*b as usize) % CHARSET.len()] as char)
+        .collect()
+}
+
+/// Текущ UTC момент в ISO формат (за сравнение с `expires_at`).
+pub fn now_iso_utc() -> String {
+    let secs = unix_now();
+    let days = secs.div_euclid(86400);
+    let rem = secs.rem_euclid(86400);
+    let (y, m, d) = civil_from_days(days);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        y,
+        m,
+        d,
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
+}
+
+/// Код на поръчка във формат SOYYMMDDXXXXX (като в оригинала).
+pub fn generate_order_code() -> String {
+    let days = unix_now().div_euclid(86400);
+    let (y, m, d) = civil_from_days(days);
+    format!(
+        "SO{}{:02}{:02}{}",
+        y.rem_euclid(100),
+        m,
+        d,
+        random_alnum(5)
+    )
+}
+
+impl Order {
+    /// Връща статус като текст за етикет (PX ключ в речника).
+    pub fn status_key(&self) -> &'static str {
+        match self.status.as_str() {
+            ORDER_STATUS_NEW => "orders.status.new",
+            ORDER_STATUS_PENDING_PAYMENT => "orders.status.pending_payment",
+            ORDER_STATUS_PAID => "orders.status.paid",
+            ORDER_STATUS_IN_PROGRESS => "orders.status.in_progress",
+            ORDER_STATUS_DONE => "orders.status.done",
+            ORDER_STATUS_CANCELLED => "orders.status.cancelled",
+            ORDER_STATUS_PAYMENT_FAILED => "orders.status.payment_failed",
+            _ => "orders.status.pending_payment",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,13 +372,52 @@ mod tests {
 
     #[test]
     fn test_format_price() {
-        assert_eq!(format_price(79.99), "79.99 лв.");
-        assert_eq!(format_price(from_cents(4550)), "45.50 лв.");
+        assert_eq!(
+            format_money(79.99, crate::i18n::Locale::Bg),
+            "79,99 €"
+        );
+        assert_eq!(
+            format_money(from_cents(4550), crate::i18n::Locale::En),
+            "45.50 €"
+        );
     }
 
     #[test]
     fn test_record_key() {
         assert_eq!(record_key("user:abc"), "abc");
         assert_eq!(record_key("abc"), "abc");
+    }
+
+    #[test]
+    fn test_shipping_rules() {
+        assert_eq!(shipping_cents(4999), 599);
+        assert_eq!(shipping_cents(5000), 0);
+        assert_eq!(shipping_cents(12900), 0);
+    }
+
+    #[test]
+    fn test_coupon_discounts() {
+        let fixed = Coupon {
+            discount_type: "fixed".into(),
+            discount_value: 5.0,
+            ..Default::default()
+        };
+        assert_eq!(coupon_discount_cents(&fixed, 2999), 500);
+        assert_eq!(coupon_discount_cents(&fixed, 300), 300); // не надвишава сумата
+
+        let pct = Coupon {
+            discount_type: "percentage".into(),
+            discount_value: 10.0,
+            ..Default::default()
+        };
+        assert_eq!(coupon_discount_cents(&pct, 12900), 1290);
+    }
+
+    #[test]
+    fn test_order_code_format() {
+        let code = generate_order_code();
+        assert!(code.starts_with("SO"));
+        assert_eq!(code.len(), 13, "SO + 6 цифри + 5 символа");
+        assert!(code[2..8].chars().all(|c| c.is_ascii_digit()));
     }
 }

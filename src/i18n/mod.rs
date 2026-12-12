@@ -73,6 +73,11 @@ pub fn tr(message: &str) -> String {
     }
 }
 
+/// Форматира сума в евро според текущия език (за използване в компоненти).
+pub fn money(amount: f64) -> String {
+    crate::models::format_money(amount, locale())
+}
+
 pub fn set_locale(loc: Locale) {
     *LOCALE.write() = loc;
     #[cfg(feature = "web")]

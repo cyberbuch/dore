@@ -1,0 +1,467 @@
+use crate::models::{
+    coupon_discount_cents, shipping_cents, AddressSnapshot, Coupon, Order, OrderLine,
+    OrderLineReq, Product, RESERVATION_TTL_SECS, MAX_ORDER_LINES, ORDER_STATUS_NEW,
+    ORDER_STATUS_PENDING_PAYMENT,
+};
+use dioxus::prelude::*;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CouponPreview {
+    pub code: String,
+    pub discount_type: String,
+    pub discount_value: f64,
+    pub discount_cents: i64,
+}
+
+fn rand_hex(len: usize) -> String {
+    crate::models::random_alnum(len).to_lowercase()
+}
+
+#[cfg(feature = "server")]
+async fn products_by_ids(ids: &[String]) -> Result<HashMap<String, Product>, String> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    // id-та са record ids — сравняваме чрез type::thing, иначе IN с обикновени
+    // низове не намира записите.
+    let in_list = ids
+        .iter()
+        .map(|id| format!("type::thing({})", sq(id)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let rows = query(&format!(
+        "SELECT * FROM product WHERE id IN [{}]",
+        in_list
+    ))
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let mut map = HashMap::new();
+    for v in rows.iter() {
+        if let Some(p) = Product::from_value(v, None) {
+            map.insert(p.id.clone(), p);
+        }
+    }
+    Ok(map)
+}
+
+#[cfg(feature = "server")]
+async fn find_coupon(code: &str) -> Result<Option<Coupon>, String> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let rows = query(&format!(
+        "SELECT * FROM coupon WHERE code = {} LIMIT 1",
+        sq(code)
+    ))
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows.first().and_then(coupon_from_value))
+}
+
+fn coupon_from_value(v: &Value) -> Option<Coupon> {
+    Some(Coupon {
+        id: v.get("id")?.as_str()?.to_string(),
+        code: v.get("code").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        discount_type: v
+            .get("discount_type")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        discount_value: v.get("discount_value").and_then(|x| x.as_f64()).unwrap_or(0.0),
+        min_order_cents: v.get("min_order_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+        max_usage: v.get("max_usage").and_then(|x| x.as_i64()).unwrap_or(0),
+        used_count: v.get("used_count").and_then(|x| x.as_i64()).unwrap_or(0),
+        expires_at: v
+            .get("expires_at")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+    })
+}
+
+/// Проверява купон според текущата поръчка. Връща ключ на грешка или ().
+fn check_coupon(coupon: &Coupon, total_cents: i64) -> Result<(), &'static str> {
+    if let Some(exp) = &coupon.expires_at {
+        // expires_at е ISO UTC низ — лексикографско сравнение е коректно за същия формат.
+        if exp.as_str() < crate::models::now_iso_utc().as_str() {
+            return Err("err.coupon_expired");
+        }
+    }
+    if coupon.max_usage > 0 && coupon.used_count >= coupon.max_usage {
+        return Err("err.coupon_max_usage");
+    }
+    if total_cents < coupon.min_order_cents {
+        return Err("err.coupon_min_order");
+    }
+    Ok(())
+}
+
+#[server]
+pub async fn validate_coupon(code: String, subtotal_cents: i64) -> Result<CouponPreview, ServerFnError> {
+    let coupon = find_coupon(code.trim())
+        .await
+        .map_err(ServerFnError::new)?;
+    let coupon = coupon.ok_or_else(|| ServerFnError::new("err.coupon_invalid"))?;
+    check_coupon(&coupon, subtotal_cents).map_err(ServerFnError::new)?;
+    Ok(CouponPreview {
+        code: coupon.code.clone(),
+        discount_type: coupon.discount_type.clone(),
+        discount_value: coupon.discount_value,
+        discount_cents: coupon_discount_cents(&coupon, subtotal_cents),
+    })
+}
+
+fn order_from_value(v: &Value) -> Option<Order> {
+    Some(Order {
+        id: v.get("id")?.as_str()?.to_string(),
+        code: v.get("code").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        user_id: v.get("user_id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        status: v.get("status").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        total_cents: v.get("total_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+        discount_cents: v.get("discount_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+        shipping_cents: v.get("shipping_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+        final_cents: v.get("final_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+        coupon_code: v
+            .get("coupon_code")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        address: v.get("address").and_then(|x| {
+            if x.is_null() {
+                None
+            } else {
+                serde_json::from_value(x.clone()).ok()
+            }
+        }),
+        lines: Vec::new(),
+        created_at: v
+            .get("created_at")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+    })
+}
+
+#[cfg(feature = "server")]
+async fn load_lines(order_id: &str) -> Result<Vec<OrderLine>, String> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let rows = query(&format!(
+        "SELECT * FROM order_line WHERE order_id = type::thing({})",
+        sq(order_id)
+    ))
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let mut lines: Vec<OrderLine> = rows
+        .iter()
+        .filter_map(|v| {
+            Some(OrderLine {
+                product_id: v.get("product_id")?.as_str()?.to_string(),
+                quantity: v.get("quantity").and_then(|x| x.as_i64()).unwrap_or(0),
+                unit_price_cents: v.get("unit_price_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+                product: None,
+            })
+        })
+        .collect();
+
+    let ids: Vec<String> = lines.iter().map(|l| l.product_id.clone()).collect();
+    let products = products_by_ids(&ids).await?;
+    for line in lines.iter_mut() {
+        line.product = products.get(&line.product_id).cloned();
+    }
+    Ok(lines)
+}
+
+#[cfg(feature = "server")]
+pub async fn load_order(order_id: &str) -> Result<Option<Order>, String> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let full_id = if order_id.contains(':') {
+        order_id.to_string()
+    } else {
+        format!("orders:{}", order_id)
+    };
+    let rows = query(&format!(
+        "SELECT * FROM ONLY type::thing({})",
+        sq(&full_id)
+    ))
+    .await
+    .map_err(|e| e.to_string())?;
+    let value = match rows.first() {
+        Some(v) => v.clone(),
+        None => return Ok(None),
+    };
+    let mut order = match order_from_value(&value) {
+        Some(o) => o,
+        None => return Ok(None),
+    };
+    order.lines = load_lines(&order.id).await?;
+    Ok(Some(order))
+}
+
+#[server]
+pub async fn get_order(token: String, id: String) -> Result<Option<Order>, ServerFnError> {
+    let user = crate::server::guard::require_user(&token).await?;
+    let order = load_order(&id).await.map_err(ServerFnError::new)?;
+    match order {
+        Some(o) if o.user_id == user.id.clone().unwrap_or_default() => Ok(Some(o)),
+        Some(_) => Err(ServerFnError::new("err.forbidden")),
+        None => Ok(None),
+    }
+}
+
+#[server]
+pub async fn place_order(
+    token: String,
+    lines: Vec<OrderLineReq>,
+    coupon_code: Option<String>,
+    address: Option<AddressSnapshot>,
+) -> Result<Order, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::{sq, sq_opt};
+
+    let user = crate::server::guard::require_user(&token).await?;
+
+    if lines.is_empty() {
+        return Err(ServerFnError::new("err.cart_empty"));
+    }
+    if lines.len() > MAX_ORDER_LINES {
+        return Err(ServerFnError::new("err.order_lines_limit"));
+    }
+
+    let mut merged: Vec<OrderLineReq> = Vec::new();
+    for l in lines {
+        if l.quantity < 1 {
+            return Err(ServerFnError::new("err.invalid_quantity"));
+        }
+        if let Some(existing) = merged.iter_mut().find(|e| e.product_id == l.product_id) {
+            existing.quantity += l.quantity;
+        } else {
+            merged.push(l);
+        }
+    }
+
+    let ids: Vec<String> = merged.iter().map(|l| l.product_id.clone()).collect();
+    let products = products_by_ids(&ids)
+        .await
+        .map_err(ServerFnError::new)?;
+    for l in merged.iter() {
+        if !products.contains_key(&l.product_id) {
+            return Err(ServerFnError::new("err.product_not_found"));
+        }
+    }
+
+    let total_cents: i64 = merged
+        .iter()
+        .map(|l| products.get(&l.product_id).unwrap().price_cents * l.quantity)
+        .sum();
+
+    // Купонът се валидира преди транзакцията (за читав ключ на грешка),
+    // а броячът се инкрементира в транзакцията.
+    let coupon = match coupon_code.as_deref().filter(|c| !c.trim().is_empty()) {
+        Some(code) => {
+            let c = find_coupon(code.trim())
+                .await
+                .map_err(ServerFnError::new)?
+                .ok_or_else(|| ServerFnError::new("err.coupon_invalid"))?;
+            check_coupon(&c, total_cents).map_err(ServerFnError::new)?;
+            Some(c)
+        }
+        None => None,
+    };
+    let discount_cents = coupon
+        .as_ref()
+        .map(|c| coupon_discount_cents(c, total_cents))
+        .unwrap_or(0);
+    let shipping = shipping_cents(total_cents);
+    let final_cents = (total_cents - discount_cents).max(0) + shipping;
+
+    let uid = user.id.clone().unwrap_or_default();
+    let order_key = format!("o{}", rand_hex(12));
+    let order_ident = format!("orders:{}", order_key);
+    let code = crate::models::generate_order_code();
+
+    // Предварителна проверка на наличността (цветът на грешката); атомарната
+    // защита е FOR + THROW в транзакцията.
+    let avail = query(&format!(
+        "SELECT id, stock_quantity, reserved_quantity FROM product WHERE id IN [{}]",
+        ids.iter()
+            .map(|id| format!("type::thing({})", sq(id)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    let mut avail_map: HashMap<String, i64> = HashMap::new();
+    for v in avail.iter() {
+        let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let stock = v.get("stock_quantity").and_then(|x| x.as_i64()).unwrap_or(0);
+        let reserved = v.get("reserved_quantity").and_then(|x| x.as_i64()).unwrap_or(0);
+        avail_map.insert(crate::models::record_key(&id).to_string(), (stock - reserved).max(0));
+    }
+    for l in merged.iter() {
+        let key = crate::models::record_key(&l.product_id).to_string();
+        let available = avail_map.get(&key).copied().unwrap_or(0);
+        if available < l.quantity {
+            return Err(ServerFnError::new("err.insufficient_stock"));
+        }
+    }
+
+    let line_defs: Vec<Value> = merged
+        .iter()
+        .map(|l| {
+            serde_json::json!({
+                "id": l.product_id,
+                "qty": l.quantity,
+                "price": products.get(&l.product_id).unwrap().price_cents,
+            })
+        })
+        .collect();
+    let lines_json = serde_json::to_string(&line_defs).unwrap_or_else(|_| "[]".to_string());
+
+    let address_sql = match &address {
+        Some(a) => serde_json::to_string(a).unwrap_or_else(|_| "NONE".to_string()),
+        None => "NONE".to_string(),
+    };
+
+    let mut script = format!(
+        "LET $uid = {};\n\
+         LET $lines = {};\n\
+         LET $order = type::thing('{}');\n\
+         CREATE {} SET code = {}, user_id = type::thing($uid), status = '{}', \
+         total_cents = {}, discount_cents = {}, shipping_cents = {}, final_cents = {}, \
+         coupon_code = {}, address = {}, created_at = time::now();\n\
+         FOR $line IN $lines {{\n\
+             LET $pid = $line.id;\n\
+             LET $qty = $line.qty;\n\
+             LET $before = type::thing($pid).reserved_quantity;\n\
+             UPDATE product SET reserved_quantity = reserved_quantity + $qty \
+                 WHERE id = type::thing($pid) AND stock_quantity - reserved_quantity >= $qty;\n\
+             LET $after = type::thing($pid).reserved_quantity;\n\
+             IF $after - $before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
+             CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
+                 quantity = $qty, unit_price_cents = $line.price;\n\
+             CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
+                 quantity = $qty, status = 'active', expires_at = time::now() + {}s;\n\
+         }};\n",
+        sq(&uid),
+        lines_json,
+        order_ident,
+        order_ident,
+        sq(&code),
+        ORDER_STATUS_PENDING_PAYMENT,
+        total_cents,
+        discount_cents,
+        shipping,
+        final_cents,
+        sq_opt(&coupon_code),
+        address_sql,
+        RESERVATION_TTL_SECS,
+    );
+
+    if let Some(c) = &coupon {
+        script.push_str(&format!(
+            "UPDATE coupon SET used_count = used_count + 1 WHERE id = type::thing({});\n",
+            sq(&c.id)
+        ));
+    }
+
+    // Цялата поръчка е една транзакция: при провал на резервация/купон нищо
+    // не се записва (без сиромашки поръчки).
+    crate::db::transaction(vec![script])
+        .await
+        .map_err(ServerFnError::new)?;
+
+    load_order(&order_ident)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.generic"))
+}
+
+/// Почиства изтекли резервации: връща наличността, отменя чакащите плащане
+/// поръчки и маркира резервациите като released. Извиква се от фоновия tick.
+#[cfg(feature = "server")]
+pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::error::AppError> {
+    use crate::db::{query, transaction_multi};
+    use crate::db_helpers::sq;
+    use crate::error::Result;
+    use std::collections::BTreeMap;
+
+    let rows = query(&format!(
+        "SELECT * FROM stock_reservation WHERE status = 'active' AND expires_at < time::now() LIMIT {}",
+        batch
+    ))
+    .await?;
+
+    let mut by_order: BTreeMap<String, Vec<(String, i64)>> = BTreeMap::new();
+    for v in rows.iter() {
+        let oid = v
+            .get("order_id")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        let pid = v
+            .get("product_id")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        let qty = v.get("quantity").and_then(|x| x.as_i64()).unwrap_or(0);
+        if oid.is_empty() || pid.is_empty() {
+            continue;
+        }
+        by_order.entry(oid).or_default().push((pid, qty));
+    }
+
+    let mut released = 0usize;
+    for (oid, items) in by_order {
+        let order_rows = query(&format!(
+            "SELECT status FROM ONLY type::thing({})",
+            sq(&oid)
+        ))
+        .await?;
+        let status = order_rows
+            .first()
+            .and_then(|v| v.get("status"))
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+
+        if status != ORDER_STATUS_PENDING_PAYMENT && status != ORDER_STATUS_NEW {
+            continue;
+        }
+
+        let mut statements: Vec<String> = Vec::new();
+        for (pid, qty) in items.iter() {
+            statements.push(format!(
+                "UPDATE product SET reserved_quantity = reserved_quantity - {} \
+                 WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                qty,
+                sq(pid),
+                qty
+            ));
+        }
+        statements.push(format!(
+            "UPDATE stock_reservation SET status = 'released' WHERE order_id = type::thing({}) \
+             AND status = 'active'",
+            sq(&oid)
+        ));
+        if status == ORDER_STATUS_PENDING_PAYMENT || status == ORDER_STATUS_NEW {
+            statements.push(format!(
+                "UPDATE orders SET status = 'cancelled' WHERE id = type::thing({})",
+                sq(&oid)
+            ));
+        }
+
+        transaction_multi(statements).await?;
+        released += 1;
+    }
+
+    Ok(released)
+}

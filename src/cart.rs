@@ -1,0 +1,111 @@
+//! Клиентска количка — localStorage като източник на истина (както в
+//! оригиналния GoShop). Сървърът при поръчка преизчислява цени и наличности.
+
+use crate::models::{to_cents, CartItem};
+use dioxus::prelude::*;
+use serde_json::Value;
+
+const STORAGE_KEY: &str = "doshop_cart_v1";
+
+pub static CART_ITEMS: GlobalSignal<Vec<CartItem>> = Signal::global(Vec::new);
+
+/// Зарежда количката от браузъра. Само на клиента, само във фаза след
+/// монтиране (не при SSR — иначе хидратацията се рхошавя).
+pub fn init_from_storage() {
+    #[cfg(feature = "web")]
+    {
+        let stored = web_sys::window()
+            .and_then(|w| w.local_storage().ok().flatten())
+            .and_then(|s| s.get_item(STORAGE_KEY).ok().flatten());
+        if let Some(raw) = stored {
+            if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) {
+                let items: Vec<CartItem> = arr
+                    .into_iter()
+                    .filter_map(|v| serde_json::from_value(v).ok())
+                    .collect();
+                *CART_ITEMS.write() = items;
+            }
+        }
+    }
+}
+
+fn persist(items: &[CartItem]) {
+    #[cfg(feature = "web")]
+    {
+        if let Ok(raw) = serde_json::to_string(items) {
+            if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+                let _ = storage.set_item(STORAGE_KEY, &raw);
+            }
+        }
+    }
+}
+
+fn update(items: Vec<CartItem>) {
+    *CART_ITEMS.write() = items.clone();
+    persist(&items);
+}
+
+pub fn cart_items() -> Vec<CartItem> {
+    CART_ITEMS.read().clone()
+}
+
+pub fn item_count() -> i64 {
+    CART_ITEMS.read().iter().map(|i| i.quantity).sum()
+}
+
+pub fn subtotal_cents() -> i64 {
+    CART_ITEMS
+        .read()
+        .iter()
+        .map(|i| to_cents(i.price) * i.quantity.max(0))
+        .sum()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn add_to_cart(
+    product_id: String,
+    name: String,
+    price: f64,
+    images: Vec<String>,
+    stock_quantity: i64,
+    quantity: i64,
+) {
+    let mut items = cart_items();
+    if let Some(existing) = items.iter_mut().find(|i| i.product_id == product_id) {
+        existing.quantity += quantity;
+        existing.name = name;
+        existing.price = price;
+        existing.images = images;
+        existing.stock_quantity = stock_quantity;
+    } else {
+        items.push(CartItem {
+            product_id,
+            quantity,
+            name,
+            price,
+            images,
+            stock_quantity,
+        });
+    }
+    update(items);
+}
+
+pub fn set_quantity(product_id: &str, quantity: i64) {
+    let mut items = cart_items();
+    if quantity <= 0 {
+        items.retain(|i| i.product_id != product_id);
+    } else if let Some(item) = items.iter_mut().find(|i| i.product_id == product_id) {
+        item.quantity = quantity;
+    }
+    update(items);
+}
+
+pub fn remove(product_id: &str) {
+    let mut items = cart_items();
+    items.retain(|i| i.product_id != product_id);
+    update(items);
+}
+
+pub fn clear_cart() {
+    update(Vec::new());
+}

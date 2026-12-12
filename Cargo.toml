@@ -1,0 +1,25 @@
+[package]
+name = "doshop"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+dioxus = { version = "0.7", features = ["fullstack", "router"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = { version = "0.15", optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
+bcrypt = { version = "0.17", optional = true }
+tokio = { version = "1", features = ["time", "rt-multi-thread", "macros"], optional = true }
+web-sys = { version = "0.3", features = ["Storage", "Window", "Document", "Element", "HtmlElement", "Blob", "Url", "HtmlAnchorElement", "Navigator", "MediaQueryList", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement", "HtmlImageElement", "HtmlCanvasElement", "CanvasRenderingContext2d"], optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+js-sys = { version = "0.3", optional = true }
+
+[features]
+default = []
+server = ["dioxus/server", "dep:reqwest", "dep:bcrypt", "dep:dotenvy", "dep:tokio"]
+web = ["dioxus/web", "dep:web-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys"]

@@ -1,9 +1,9 @@
-# GoShop — Dioxus + SurrealDB версия
+# DoShop — електронен магазин на Dioxus + SurrealDB
 
-Миграция на онлайн магазина **GoShop** (оригинален Go/Gin + gRPC бекенд и
-React/Vite фронтенд) към архитектурата на `skbot-recovered`
-(**Dioxus 0.7 fullstack на Rust + SurrealDB**), с ненадминаваща пълнота на
-функциите, добър модерен дизайн, **i18n (български/английски)** и
+**DoShop** е електронен магазин, изграден по архитектурата на
+`skbot-recovered` (**Dioxus 0.7 fullstack на Rust + SurrealDB**), с пълната
+функционалност на оригиналния **GoShop** (Go/Gin + gRPC бекенд и React/Vite
+фронтенд), добър модерен дизайн, **i18n (български/английски)** и
 **светла + тъмна тема**.
 
 Изходен код за референс: директорията `goshop/` в работното пространство
@@ -12,7 +12,7 @@ React/Vite фронтенд) към архитектурата на `skbot-recov
 
 ## Какво преcarbосваме
 
-Цялата функционалност на GoShop, екран по екран, поле по поле:
+Цялата функционалност на оригиналния GoShop, екран по екран, поле по поле:
 
 - **Каталог** — категории, продукти (баркод/код, описание, снимки, цена,
   наличност, средна оценка), страници и детайли на продукт, търсене и
@@ -48,14 +48,14 @@ React/Vite фронтенд) към архитектурата на `skbot-recov
 
 Наследяваме *архитектурата* на skbot, не неговите домейни. Това означава:
 
-- **Без multi-tenancy** — GoShop е еднокомпанийний магазин; не копираме
+- **Без multi-tenancy** — DoShop е еднокомпанийний магазин; не копираме
   йерархията фирма→обект→каса. Роли са `admin` / `user`.
 - **Без gRPC** — еднопроцесен fullstack бинарник не се нуждае от отделен
   gRPC порт; цялата логика е в `#[server]` функции.
 - **Без Redis** — кешът е клиентски (сигнали/LocalStorage); резервациите са
   в базата.
 - **OIDC/Authentik** — по желание (фаза 8), не е част от основния поток.
-- **ЕИК/ДДС, фискални устройства, ДДС справки** — не са част от GoShop и
+- **ЕИК/ДДС, фискални устройства, ДДС справки** — не са част от DoShop и
   не се пренасят.
 
 ## Архитектура (skbot модел)
@@ -100,14 +100,14 @@ dore/
 ./stop.sh
 ```
 
-Seed акаунт (само при първстарт, без потребители): **admin@goshop.bg / admin**
+Seed акаунт (само при първстарт, без потребители): **admin@doshop.bg / admin**
 — сменете го веднага.
 
 ### Контейнери
 
 ```bash
 docker compose up -d --build    # app → http://localhost:8091, SurrealDB 8002
-docker compose logs -f goshop
+docker compose logs -f doshop
 ```
 
 ### Променливи на средата
@@ -115,7 +115,7 @@ docker compose logs -f goshop
 | Променлива | По подразбиране | Значение |
 |------------|-----------------|----------|
 | `SURREAL_URL` | `http://127.0.0.1:8000/sql` | SurrealDB HTTP endpoint |
-| `SURREAL_NS` / `SURREAL_DB` | `goshop` / `goshop` | namespace / database |
+| `SURREAL_NS` / `SURREAL_DB` | `doshop` / `doshop` | namespace / database |
 | `SURREAL_USER` / `SURREAL_PASS` | `root` / `root` | креденшъл |
 | `IP` / `PORT` | `0.0.0.0` / `8080` | слушане |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `STRIPE_PUBLISHABLE_KEY` | — | Stripe |

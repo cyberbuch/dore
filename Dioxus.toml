@@ -1,0 +1,12 @@
+[application]
+name = "doshop"
+default_platform = "fullstack"
+out_dir = "dist"
+asset_dir = "assets"
+
+[web.app]
+title = "DoShop"
+
+[web.watcher]
+reload_html = true
+watch_path = ["src", "assets"]

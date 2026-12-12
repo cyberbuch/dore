@@ -1,0 +1,7 @@
+target
+dist
+.dioxus
+.git
+.env
+*.log
+doshop_data.db

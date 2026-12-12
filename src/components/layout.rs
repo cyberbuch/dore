@@ -1,0 +1,107 @@
+use crate::auth::{CURRENT_USER, SESSION_TOKEN};
+use crate::components::switchers::{LanguageSwitcher, ThemeToggle};
+use crate::i18n;
+use crate::theme;
+use crate::Route;
+use dioxus::prelude::*;
+
+#[component]
+pub fn Header() -> Element {
+    i18n::subscribe();
+    theme::subscribe();
+    crate::auth::subscribe_user();
+    let user = CURRENT_USER.peek().clone();
+
+    rsx! {
+        header { class: "site-header",
+            div { class: "bar",
+                Link { to: "/", class: "brand",
+                    span { class: "brand-mark", "D" }
+                    "DoShop"
+                }
+                nav { class: "nav-links",
+                    NavItem { to: "/", label: i18n::t("nav.home") }
+                }
+                div { class: "header-actions",
+                    LanguageSwitcher {}
+                    ThemeToggle {}
+                    match user.as_ref() {
+                        Some(u) => rsx! {
+                            div { class: "header-user",
+                                span { class: "avatar", "{initial(&u.email)}" }
+                                span { "{display_name(u.name.as_deref(), &u.email)}" }
+                            }
+                            button {
+                                class: "btn btn-ghost btn-sm",
+                                onclick: move |_| {
+                                    let token = crate::auth::sess_token();
+                                    spawn(async move { let _ = crate::pages::login::logout_user(token).await; });
+                                    *CURRENT_USER.write() = None;
+                                    *SESSION_TOKEN.write() = None;
+                                },
+                                {i18n::t("nav.logout")}
+                            }
+                        },
+                        None => rsx! {
+                            Link { to: "/login", class: "btn btn-secondary btn-sm", {i18n::t("nav.login")} }
+                            Link { to: "/register", class: "btn btn-primary btn-sm", {i18n::t("nav.register")} }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn NavItem(to: &'static str, label: String) -> Element {
+    let route = use_route::<Route>();
+    let active = route.to_string() == to || (to == "/" && route.to_string().is_empty());
+    rsx! {
+        Link {
+            to,
+            class: if active { "active" } else { "" },
+            "{label}"
+        }
+    }
+}
+
+#[component]
+pub fn Footer() -> Element {
+    i18n::subscribe();
+    rsx! {
+        footer { class: "site-footer",
+            div { class: "cols container",
+                span { {i18n::t("footer.tagline")} }
+                div { class: "panel", style: "padding: 10px 14px;",
+                    span { class: "muted small", {i18n::t("footer.navigation")} ": " }
+                    Link { to: "/", class: "small", {i18n::t("nav.home")} }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub fn AppLayout() -> Element {
+    rsx! {
+        Header {}
+        main { class: "container", Outlet::<Route> {} }
+        Footer {}
+    }
+}
+
+fn initial(email: &str) -> String {
+    email.chars().next().unwrap_or('?').to_uppercase().collect()
+}
+
+fn display_name(name: Option<&str>, email: &str) -> String {
+    match name {
+        Some(n) if !n.trim().is_empty() => n.to_string(),
+        _ => email
+            .split('@')
+            .next()
+            .unwrap_or(email)
+            .to_string(),
+    }
+}

@@ -18,12 +18,18 @@ mod error;
 use pages::home::Home;
 use pages::login::{Login, Register};
 use pages::not_found::NotFound;
+use pages::product_detail::ProductDetail;
+use pages::products::Products;
 
 #[derive(Clone, Routable, Debug, PartialEq)]
 pub enum Route {
     #[layout(components::layout::AppLayout)]
     #[route("/")]
     Home {},
+    #[route("/products")]
+    Products {},
+    #[route("/products/:id")]
+    ProductDetail { id: String },
     #[end_layout]
     #[route("/login")]
     Login {},

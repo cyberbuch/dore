@@ -21,6 +21,7 @@ pub fn Header() -> Element {
                 }
                 nav { class: "nav-links",
                     NavItem { to: "/", label: i18n::t("nav.home") }
+                    NavItem { to: "/products", label: i18n::t("nav.catalog") }
                 }
                 div { class: "header-actions",
                     LanguageSwitcher {}

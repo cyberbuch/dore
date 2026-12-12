@@ -138,4 +138,33 @@ translations! {
         en: "DoShop — a demo e-commerce store built with Dioxus and SurrealDB."
     },
     "footer.navigation" => { bg: "Навигация", en: "Navigation" },
+
+    // Каталог
+    "catalog.title" => { bg: "Продукти", en: "Products" },
+    "catalog.found" => { bg: "Намерени", en: "Found" },
+    "catalog.filters" => { bg: "Филтри", en: "Filters" },
+    "catalog.clear" => { bg: "Изчисти", en: "Clear" },
+    "catalog.search" => { bg: "Търсене", en: "Search" },
+    "catalog.search_ph" => { bg: "Търсене на продукти…", en: "Search products…" },
+    "catalog.category" => { bg: "Категория", en: "Category" },
+    "catalog.all_categories" => { bg: "Всички категории", en: "All categories" },
+    "catalog.sort" => { bg: "Подреждане", en: "Sort by" },
+    "catalog.sort_default" => { bg: "По подразбиране", en: "Default" },
+    "catalog.sort_price_asc" => { bg: "Цена: ниска към висока", en: "Price: low to high" },
+    "catalog.sort_price_desc" => { bg: "Цена: висока към ниска", en: "Price: high to low" },
+    "catalog.sort_newest" => { bg: "Най-нови", en: "Newest first" },
+    "catalog.sort_name_asc" => { bg: "Име: А–Я", en: "Name: A–Z" },
+    "catalog.sort_name_desc" => { bg: "Име: Я–А", en: "Name: Z–A" },
+    "catalog.empty_title" => { bg: "Няма намерени продукти", en: "No products found" },
+    "catalog.empty_text" => {
+        bg: "Опитайте с други филтри или търсене.",
+        en: "Try adjusting your filters or search."
+    },
+    "catalog.back" => { bg: "Обратно към продуктите", en: "Back to products" },
+    "catalog.not_found" => { bg: "Продуктът не е намерен", en: "Product not found" },
+    "catalog.no_description" => { bg: "Няма описание.", en: "No description available." },
+    "catalog.reviews_unit" => { bg: "рецензии", en: "reviews" },
+    "catalog.stock.in" => { bg: "Налично", en: "In stock" },
+    "catalog.stock.low" => { bg: "Малко наличност", en: "Low stock" },
+    "catalog.stock.out" => { bg: "Изчерпано", en: "Out of stock" },
 }

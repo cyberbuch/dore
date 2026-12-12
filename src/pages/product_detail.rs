@@ -1,0 +1,107 @@
+use crate::components::catalog::{ProductImage, StarRating, StockBadge};
+use crate::components::common::Alert;
+use crate::i18n::{self, tr};
+use crate::models::format_price;
+use crate::pages::catalog_api::get_product;
+use dioxus::prelude::*;
+
+#[component]
+pub fn ProductDetail(id: String) -> Element {
+    i18n::subscribe();
+    let mut selected = use_signal(|| 0usize);
+    // id идва като prop от маршрута; за да може футурата да се рестартира
+    // при навигация към друг продукт, го мечем в сигнал.
+    let mut route_id = use_signal(|| id.clone());
+    use_effect(move || {
+        route_id.set(id.clone());
+    });
+
+    let product = use_server_future(move || {
+        let current = route_id();
+        async move { get_product(current).await }
+    })?;
+
+    rsx! {
+        div { class: "page-head",
+            Link { to: "/products", class: "back-link", "← " {i18n::t("catalog.back")} }
+        }
+
+        match &*product.read() {
+            None => rsx! { crate::components::common::LoadingSpinner {} },
+            Some(Err(e)) => rsx! {
+                Alert { message: tr(&e.to_string()), alert_type: Some("danger".to_string()) }
+            },
+            Some(Ok(None)) => rsx! {
+                div { class: "empty-state",
+                    h3 { {i18n::t("catalog.not_found")} }
+                    Link { to: "/products", class: "btn btn-primary", {i18n::t("catalog.back")} }
+                }
+            },
+            Some(Ok(Some(p))) => {
+                let images = p.images.clone();
+                let name = p.name.clone();
+                let code = p.code.clone();
+                let description = p.description.clone();
+                let gallery_main = images
+                    .get(selected())
+                    .cloned()
+                    .or_else(|| images.first().cloned());
+                let thumb_images = images.clone();
+                let category_name = p.category.as_ref().map(|c| c.name.clone()).unwrap_or_default();
+
+                rsx! {
+                    div { class: "card product-detail",
+                        div { class: "product-gallery",
+                            div { class: "product-gallery-main",
+                                match gallery_main {
+                                    Some(src) => rsx! {
+                                        img { src: "{src}", alt: "{p.name}" }
+                                    },
+                                    None => rsx! {
+                                        ProductImage { images: vec![], name: p.name.clone(), class: "product-thumb-letter-lg" }
+                                    },
+                                }
+                            }
+                            if thumb_images.len() > 1 {
+                                div { class: "product-thumbs",
+                                    for (idx, img) in thumb_images.iter().enumerate() {
+                                        button {
+                                            class: if idx == selected() { "thumb active" } else { "thumb" },
+                                            onclick: move |_| selected.set(idx),
+                                            img { src: "{img}", alt: "{p.name}" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        div { class: "product-info",
+                            if !category_name.is_empty() {
+                                span { class: "product-category", "{category_name}" }
+                            }
+                            h1 { "{name}" }
+                            div { class: "product-rating",
+                                StarRating { rating: p.avg_rating, size: 18 }
+                                span { class: "muted small",
+                                    "{p.avg_rating:.1} (" "{p.review_count}" " " {i18n::t("catalog.reviews_unit")} ")"
+                                }
+                            }
+                            div { class: "product-price-lg", "{format_price(p.price)}" }
+                            p { class: "product-description",
+                                if description.trim().is_empty() {
+                                    {i18n::t("catalog.no_description")}
+                                } else {
+                                    "{description}"
+                                }
+                            }
+                            div { class: "product-meta",
+                                StockBadge { stock_quantity: p.stock_quantity, reserved_quantity: p.reserved_quantity, show_count: true }
+                                span { class: "muted small", "SKU: " "{code}" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

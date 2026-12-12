@@ -36,6 +36,7 @@ translations! {
     "common.delete" => { bg: "Изтрий", en: "Delete" },
     "common.edit" => { bg: "Редакция", en: "Edit" },
     "common.close" => { bg: "Затвори", en: "Close" },
+    "common.view" => { bg: "Преглед", en: "View" },
     "common.confirm" => { bg: "Потвърди", en: "Confirm" },
     "common.language" => { bg: "Език", en: "Language" },
     "common.theme" => { bg: "Тема", en: "Theme" },
@@ -302,5 +303,45 @@ translations! {
     "err.stripe_request" => {
         bg: "Грешка при плащането — опитайте отново по-късно.",
         en: "Payment error — please try again later."
+    },
+
+    // Профил / адреси / желания
+    "profile.title" => { bg: "Моят профил", en: "My profile" },
+    "profile.password_title" => { bg: "Смяна на паролата", en: "Change password" },
+    "profile.current_password" => { bg: "Текуща парола", en: "Current password" },
+    "profile.new_password" => { bg: "Нова парола", en: "New password" },
+    "profile.change_password" => { bg: "Смени паролата", en: "Change password" },
+    "profile.password_ok" => { bg: "Паролата е сменена.", en: "Password changed." },
+    "address.title" => { bg: "Адреси за доставка", en: "Delivery addresses" },
+    "address.default_badge" => { bg: "По подразбиране", en: "Default" },
+    "address.add" => { bg: "Нов адрес", en: "Add address" },
+    "address.set_default" => { bg: "По подразбиране", en: "Set default" },
+    "address.delete_title" => { bg: "Изтриване на адрес", en: "Delete address" },
+    "address.delete_text" => {
+        bg: "Сигурни ли сте, че искате да изтриете този адрес?",
+        en: "Are you sure you want to delete this address?"
+    },
+    "err.address_required" => {
+        bg: "Моля, попълнете име, улица и град.",
+        en: "Please fill in name, street and city."
+    },
+    "wishlist.title" => { bg: "Желани продукти", en: "Wishlist" },
+    "wishlist.empty" => { bg: "Все още няма желани продукти.", en: "No wishlist items yet." },
+    "wishlist.remove" => { bg: "Премахни", en: "Remove" },
+    "wishlist.toggle" => { bg: "В желаните", en: "In wishlist" },
+
+    // Мои поръчки (списък)
+    "orders.list_title" => { bg: "Моите поръчки", en: "My orders" },
+    "orders.filter_all" => { bg: "Всички статуси", en: "All statuses" },
+    "orders.cancel" => { bg: "Анулирай", en: "Cancel" },
+    "orders.cancel_title" => { bg: "Анулация на поръчка", en: "Cancel order" },
+    "orders.cancel_text" => {
+        bg: "Анулирането освобождава резервираната наличност. Потвърждавате ли?",
+        en: "Cancelling releases the reserved stock. Are you sure?"
+    },
+    "orders.empty" => { bg: "Все още нямате поръчки.", en: "No orders yet." },
+    "err.order_cannot_cancel" => {
+        bg: "Тази поръчка не може да бъде анулирана.",
+        en: "This order cannot be cancelled."
     },
 }

@@ -117,7 +117,7 @@ pub async fn validate_coupon(code: String, subtotal_cents: i64) -> Result<Coupon
     })
 }
 
-fn order_from_value(v: &Value) -> Option<Order> {
+pub fn order_from_value(v: &Value) -> Option<Order> {
     Some(Order {
         id: v.get("id")?.as_str()?.to_string(),
         code: v.get("code").and_then(|x| x.as_str()).unwrap_or("").to_string(),

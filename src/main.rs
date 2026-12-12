@@ -22,8 +22,10 @@ use pages::home::Home;
 use pages::login::{Login, Register};
 use pages::not_found::NotFound;
 use pages::order_detail::OrderDetail;
+use pages::orders::Orders;
 use pages::payment::Payment;
 use pages::product_detail::ProductDetail;
+use pages::profile::Profile;
 use pages::products::Products;
 
 #[derive(Clone, Routable, Debug, PartialEq)]
@@ -41,8 +43,12 @@ pub enum Route {
     Checkout {},
     #[route("/checkout/payment/:order_id")]
     Payment { order_id: String },
+    #[route("/orders")]
+    Orders {},
     #[route("/orders/:id")]
     OrderDetail { id: String },
+    #[route("/profile")]
+    Profile {},
     #[end_layout]
     #[route("/login")]
     Login {},
@@ -72,9 +78,14 @@ fn App() -> Element {
                     if let Ok(Some(token)) = storage.get_item("doshop_token") {
                         *auth::SESSION_TOKEN.write() = Some(token.clone());
                         spawn(async move {
-                            match pages::login::resume_session(token).await {
+                            match pages::login::resume_session(token.clone()).await {
                                 Ok(user) => {
                                     *auth::CURRENT_USER.write() = Some(user);
+                                    if let Ok(ids) =
+                                        pages::account_api::wishlist_product_ids(token).await
+                                    {
+                                        *pages::account_api::WISHLIST_IDS.write() = ids;
+                                    }
                                 }
                                 Err(_) => {
                                     *auth::SESSION_TOKEN.write() = None;

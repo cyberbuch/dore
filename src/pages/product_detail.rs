@@ -7,6 +7,7 @@ use dioxus::prelude::*;
 #[component]
 pub fn ProductDetail(id: String) -> Element {
     i18n::subscribe();
+    crate::auth::subscribe_user();
     let mut selected = use_signal(|| 0usize);
     let mut qty = use_signal(|| 1i64);
     // id идва като prop от маршрута; за да може футурата да се рестартира
@@ -79,7 +80,12 @@ pub fn ProductDetail(id: String) -> Element {
                             if !category_name.is_empty() {
                                 span { class: "product-category", "{category_name}" }
                             }
-                            h1 { "{name}" }
+                            div { class: "product-title-row",
+                                h1 { "{name}" }
+                                if crate::auth::CURRENT_USER.peek().is_some() {
+                                    crate::components::catalog::WishlistHeart { product_id: p.id.clone() }
+                                }
+                            }
                             div { class: "product-rating",
                                 StarRating { rating: p.avg_rating, size: 18 }
                                 span { class: "muted small",

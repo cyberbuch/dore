@@ -266,6 +266,36 @@ pub struct Payment {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
+pub struct Address {
+    pub id: String,
+    pub user_id: String,
+    pub name: String,
+    pub phone: String,
+    pub street: String,
+    pub city: String,
+    pub country: String,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct WishlistItem {
+    pub id: String,
+    pub user_id: String,
+    pub product_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<Product>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct OrdersList {
+    pub items: Vec<Order>,
+    pub pagination: Pagination,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
 pub struct Coupon {
     pub id: String,
     pub code: String,

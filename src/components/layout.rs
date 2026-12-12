@@ -45,7 +45,7 @@ pub fn Header() -> Element {
                     }
                     match user.as_ref() {
                         Some(u) => rsx! {
-                            div { class: "header-user",
+                            Link { to: "/profile", class: "header-user",
                                 span { class: "avatar", "{initial(&u.email)}" }
                                 span { "{display_name(u.name.as_deref(), &u.email)}" }
                             }

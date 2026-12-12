@@ -60,9 +60,14 @@ pub fn t(key: &'static str) -> &'static str {
         .unwrap_or(key)
 }
 
-/// Превежда съобщение, върнато от сървъра. Ако е ключ от речника —
-/// превежда го; иначе го връща както е (напр. техническа грешка).
+/// Превежда съобщение, върнато от сървъра. Клиентът обикновено обгражда
+/// грешката с „error running server function: …“ — извличаме ключ `err.*`
+/// (или който и да е ключ от речника) и превеждаме него; ако няма ключ,
+/// връщаме текста както е.
 pub fn tr(message: &str) -> String {
+    if let Some(key) = embedded_key(message) {
+        return t(key).to_string();
+    }
     let translated = match locale() {
         Locale::Bg => dict::bg(message),
         Locale::En => dict::en(message),
@@ -71,6 +76,10 @@ pub fn tr(message: &str) -> String {
         Some(v) => v.to_string(),
         None => message.to_string(),
     }
+}
+
+fn embedded_key(message: &str) -> Option<&'static str> {
+    dict::KEYS.iter().copied().find(|k| message.contains(k))
 }
 
 /// Форматира сума в евро според текущия език (за използване в компоненти).
@@ -123,6 +132,13 @@ mod tests {
             assert!(dict::bg(key).is_some(), "липсва BG превод за {}", key);
             assert!(dict::en(key).is_some(), "липсва EN превод за {}", key);
         }
+    }
+
+    #[test]
+    fn extract_embedded_key_finds_err_key() {
+        let msg = "error running server function: err.already_paid (details: None)";
+        assert_eq!(embedded_key(msg), Some("err.already_paid"));
+        assert_eq!(embedded_key("грозна техническа грешка"), None);
     }
 
     #[test]

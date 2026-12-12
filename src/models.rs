@@ -243,6 +243,27 @@ pub struct Order {
     pub created_at: Option<String>,
 }
 
+// ---------- Плащания ----------
+
+pub const CURRENCY_EUR: &str = "eur";
+pub const PAYMENT_STATUS_PENDING: &str = "pending";
+pub const PAYMENT_STATUS_SUCCEEDED: &str = "succeeded";
+pub const PAYMENT_STATUS_FAILED: &str = "failed";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Payment {
+    pub id: String,
+    pub order_id: String,
+    /// stripe, ...
+    pub provider: String,
+    /// Идентификатор на сесията/платежното намерение при доставчика.
+    pub provider_intent_id: String,
+    pub amount_cents: i64,
+    pub currency: String,
+    pub status: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct Coupon {

@@ -159,7 +159,8 @@ pub fn Checkout() -> Element {
                                 Ok(order) => {
                                     placing.set(false);
                                     cart::clear_cart();
-                                    nav.push(format!("/orders/{}", order.id));
+                                    // След поръчката — към страницата за плащане.
+                                    nav.push(format!("/checkout/payment/{}", order.id));
                                 }
                                 Err(e) => {
                                     placing.set(false);

@@ -585,3 +585,8 @@ select.input { appearance: auto; }
 .product-name-link { color: var(--text); }
 .product-name-link:hover { color: var(--primary); text-decoration: none; }
 .product-name-link:hover .product-name { color: var(--primary); }
+
+/* ---------- Плащане ---------- */
+.payment-card { max-width: 720px; }
+.payment-actions { margin-top: 20px; }
+.payment-actions .btn { min-width: 220px; }

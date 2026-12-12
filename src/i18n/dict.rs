@@ -279,4 +279,28 @@ translations! {
     "orders.status.done" => { bg: "Изпълнена", en: "Done" },
     "orders.status.cancelled" => { bg: "Отменена", en: "Cancelled" },
     "orders.status.payment_failed" => { bg: "Провалено плащане", en: "Payment failed" },
+
+    // Плащане
+    "payment.title" => { bg: "Плащане", en: "Payment" },
+    "payment.pay_card" => { bg: "Плати с карта", en: "Pay by card" },
+    "payment.starting" => { bg: "Създаване на сесия…", en: "Starting…" },
+    "payment.hint" => {
+        bg: "Ще бъдете пренасочени към защитена страница на Stripe.",
+        en: "You will be redirected to Stripe's secure page."
+    },
+    "payment.paid_ok" => { bg: "Плащането е получено. Благодарим ви!", en: "Payment received. Thank you!" },
+    "payment.closed_note" => {
+        bg: "Тази поръчка вече не чака плащане.",
+        en: "This order is no longer waiting for payment."
+    },
+    "err.order_not_found" => { bg: "Поръчката не е намерена.", en: "Order not found." },
+    "err.already_paid" => { bg: "Поръчката вече е платена.", en: "This order is already paid." },
+    "err.stripe_not_configured" => {
+        bg: "Плащането онлайн не е конфигурирано (липсва STRIPE_SECRET_KEY).",
+        en: "Online payment is not configured (STRIPE_SECRET_KEY missing)."
+    },
+    "err.stripe_request" => {
+        bg: "Грешка при плащането — опитайте отново по-късно.",
+        en: "Payment error — please try again later."
+    },
 }

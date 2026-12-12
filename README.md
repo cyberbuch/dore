@@ -20,9 +20,9 @@
 - **Покупки** — клиентска количка (localStorage, както в оригинала), пулнен
    checkout, купони, поръчка с повторна серверна валидация на продукти,
   цени и наличности.
-- **Плащания** — Stripe PaymentIntent + webhook със сверка на подписа,
-  статуси `pending_payment → paid`, освобождаване на резервираната наличност
-  при провал/анулация.
+- **Плащания** — Stripe Checkout (хоствана страница за карта) + webhook
+  `/webhook/stripe` със сверка на подписа (HMAC), идемпотентност и
+  комитиране на резервациите при плащане.
 - **Профил и поръчки** — регистрация/вход/смяна на парола, адреси (CRUD +
   -default), желани продукти (wishlist), списък и детайли на поръчки,
   анулация, история.
@@ -39,7 +39,7 @@
 | База данни | SurrealDB 2.x по HTTP `/sql` |
 | Пароли | bcrypt |
 | Сесии | таблица `session` + токен (skbot модел), 30 дни, sliding |
-| Плащания | Stripe (PaymentIntent + webhook) чрез `reqwest` |
+| Плащания | Stripe Checkout + webhook чрез `reqwest` (HMAC сверка) |
 | Поща | SMTP работна опашка (транзакционни писма) |
 | Теми | CSS променливи + `data-theme`, светла и тъмна |
 | Преводи | `src/i18n.rs` — български и английски, превключваеми |
@@ -118,7 +118,9 @@ docker compose logs -f doshop
 | `SURREAL_NS` / `SURREAL_DB` | `doshop` / `doshop` | namespace / database |
 | `SURREAL_USER` / `SURREAL_PASS` | `root` / `root` | креденшъл |
 | `IP` / `PORT` | `0.0.0.0` / `8080` | слушане |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `STRIPE_PUBLISHABLE_KEY` | — | Stripe |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | — | Stripe (Checkout + webhook) |
+| `STRIPE_API_BASE` | `https://api.stripe.com` | за тестове със stripe-mock |
+| `PUBLIC_BASE_URL` | `http://127.0.0.1:8091` | success/cancel URL след плащане |
 | `SMTP_HOST` / `SMTP_PORT` / `EMAIL_FROM` | — | Транзакционна поща |
 
 ## Теми и преводи

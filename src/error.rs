@@ -21,6 +21,9 @@ pub enum AppError {
 
     #[error("Authentication error: {0}")]
     Auth(String),
+
+    #[error("Stripe error: {0}")]
+    Stripe(String),
 }
 
 pub type Result<T> = std::result::Result<T, AppError>;

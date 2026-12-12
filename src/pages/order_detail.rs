@@ -1,6 +1,6 @@
 use crate::components::common::Alert;
 use crate::i18n::{self, tr};
-use crate::models::{Order, ORDER_STATUS_CANCELLED, ORDER_STATUS_PAYMENT_FAILED, ORDER_STATUS_PENDING_PAYMENT};
+use crate::models::{ORDER_STATUS_CANCELLED, ORDER_STATUS_PAYMENT_FAILED, ORDER_STATUS_PENDING_PAYMENT};
 use crate::pages::order_api::get_order;
 use dioxus::prelude::*;
 

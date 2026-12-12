@@ -22,6 +22,7 @@ use pages::home::Home;
 use pages::login::{Login, Register};
 use pages::not_found::NotFound;
 use pages::order_detail::OrderDetail;
+use pages::payment::Payment;
 use pages::product_detail::ProductDetail;
 use pages::products::Products;
 
@@ -38,6 +39,8 @@ pub enum Route {
     CartPage {},
     #[route("/checkout")]
     Checkout {},
+    #[route("/checkout/payment/:order_id")]
+    Payment { order_id: String },
     #[route("/orders/:id")]
     OrderDetail { id: String },
     #[end_layout]
@@ -119,12 +122,42 @@ fn App() -> Element {
     }
 }
 
-fn main() {
-    // Runtime-то трябва да живее през цялото време на процеса — иначе
-    // фоновите задачи (sweeper) биват отменяни при drop.
-    #[cfg(feature = "server")]
-    let _runtime = tokio::runtime::Runtime::new().expect("Failed to create tokio runtime");
+#[cfg(feature = "server")]
+static SERVER_INIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Иницциализация на базата и фоновите задачи — веднъж за живот на
+/// процеса (хот-релоадът на dx извиква сервирането повторно).
+#[cfg(feature = "server")]
+async fn ensure_server_init() {
+    use std::sync::atomic::Ordering;
+
+    if SERVER_INIT.swap(true, Ordering::SeqCst) {
+        return;
+    }
+
+    if let Err(e) = db::init().await {
+        eprintln!("CRITICAL: Database initialization failed: {}", e);
+        std::process::exit(1);
+    }
+
+    // Фонова почистваща задача: на всеки 60 s освобождава изтекли
+    // резервации и отменя поръчки, които все още чакат плащане.
+    tokio::spawn(async {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            tick.tick().await;
+            match pages::order_api::sweep_expired_reservations(100).await {
+                Ok(n) if n > 0 => {
+                    tracing::info!("reservation sweeper cancelled {} expired order(s)", n)
+                }
+                Ok(_) => {}
+                Err(e) => tracing::warn!("sweeper error: {}", e),
+            }
+        }
+    });
+}
+
+fn main() {
     #[cfg(feature = "server")]
     {
         tracing_subscriber::fmt()
@@ -134,27 +167,22 @@ fn main() {
             )
             .init();
 
-        if let Err(e) = _runtime.block_on(db::init()) {
-            eprintln!("CRITICAL: Database initialization failed: {}", e);
-            std::process::exit(1);
-        }
+        // Собственият axum рутер — добавя `/webhook/stripe` към
+        // диоксусовата апликация (server functions, SSR, статични активи).
+        use dioxus::prelude::DioxusRouterExt;
 
-        // Фонова почистваща задача: на всеки 60 s освобождава изтекли
-        // резервации и отменя поръчки, които все още чакат плащане.
-        _runtime.spawn(async {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
-            loop {
-                tick.tick().await;
-                match pages::order_api::sweep_expired_reservations(100).await {
-                    Ok(n) if n > 0 => {
-                        tracing::info!("reservation sweeper cancelled {} expired order(s)", n)
-                    }
-                    Ok(_) => {}
-                    Err(e) => tracing::warn!("sweeper error: {}", e),
-                }
-            }
+        dioxus::prelude::serve(|| async {
+            ensure_server_init().await;
+            let router = axum::Router::new()
+                .route(
+                    "/webhook/stripe",
+                    axum::routing::post(crate::server::stripe::webhook),
+                )
+                .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App);
+            Ok::<_, anyhow::Error>(router)
         });
     }
 
+    #[cfg(not(feature = "server"))]
     dioxus::launch(App);
 }

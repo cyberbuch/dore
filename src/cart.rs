@@ -3,7 +3,6 @@
 
 use crate::models::{to_cents, CartItem};
 use dioxus::prelude::*;
-use serde_json::Value;
 
 const STORAGE_KEY: &str = "doshop_cart_v1";
 
@@ -18,7 +17,7 @@ pub fn init_from_storage() {
             .and_then(|w| w.local_storage().ok().flatten())
             .and_then(|s| s.get_item(STORAGE_KEY).ok().flatten());
         if let Some(raw) = stored {
-            if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) {
+            if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&raw) {
                 let items: Vec<CartItem> = arr
                     .into_iter()
                     .filter_map(|v| serde_json::from_value(v).ok())
@@ -30,6 +29,8 @@ pub fn init_from_storage() {
 }
 
 fn persist(items: &[CartItem]) {
+    #[cfg(not(feature = "web"))]
+    let _ = items;
     #[cfg(feature = "web")]
     {
         if let Ok(raw) = serde_json::to_string(items) {

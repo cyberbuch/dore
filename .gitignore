@@ -1,0 +1,21 @@
+# Rust / Dioxus
+/target
+/dist
+**/*.rs.bk
+
+# SurrealDB local data
+*.db
+surrealdb_data/
+
+# Config / secrets
+.env
+config.yaml
+
+# Оригиналният GoShop — само референс на локалната машина, не е част от новия проект
+/goshop/
+
+# OS / редактори
+.DS_Store
+.idea/
+.vscode/
+*.swp

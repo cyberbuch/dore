@@ -144,6 +144,10 @@ pub fn ProductDetail(id: String) -> Element {
                             }
                         }
                     }
+
+                    div { style: "margin-top: 26px;",
+                        crate::components::reviews::ReviewsSection { product_id: p.id.clone() }
+                    }
                 }
             }
         }

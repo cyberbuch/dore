@@ -629,3 +629,10 @@ select.input { appearance: auto; }
 @media (max-width: 900px) {
     .profile-layout { grid-template-columns: 1fr; }
 }
+
+/* ---------- Рецензии ---------- */
+.reviews-list { display: flex; flex-direction: column; gap: 12px; }
+.review-row { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.review-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.review-comment { margin: 0; font-size: 0.9rem; color: var(--muted); }
+.review-actions { display: flex; gap: 8px; margin-top: 8px; }

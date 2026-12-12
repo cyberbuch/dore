@@ -13,3 +13,4 @@ pub mod payment_api;
 pub mod profile;
 pub mod product_detail;
 pub mod products;
+pub mod review_api;

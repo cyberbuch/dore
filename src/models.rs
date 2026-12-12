@@ -279,6 +279,26 @@ pub struct Address {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
+pub struct Review {
+    pub id: String,
+    pub user_id: String,
+    pub product_id: String,
+    pub rating: i64,
+    pub comment: String,
+    /// Имената се добавят в клиента (имейл/име), за да не разкриваме целия имейл.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ReviewList {
+    pub items: Vec<Review>,
+    pub pagination: Pagination,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
 pub struct WishlistItem {
     pub id: String,
     pub user_id: String,

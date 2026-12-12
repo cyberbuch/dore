@@ -281,6 +281,20 @@ translations! {
     "orders.status.cancelled" => { bg: "Отменена", en: "Cancelled" },
     "orders.status.payment_failed" => { bg: "Провалено плащане", en: "Payment failed" },
 
+    // Рецензии
+    "reviews.title" => { bg: "Рецензии", en: "Reviews" },
+    "reviews.empty" => { bg: "Все още няма рецензии.", en: "No reviews yet." },
+    "reviews.write_title" => { bg: "Напишете рецензия", en: "Write a review" },
+    "reviews.edit_title" => { bg: "Редакция на рецензия", en: "Edit review" },
+    "reviews.rating" => { bg: "Оценка", en: "Rating" },
+    "reviews.comment" => { bg: "Коментар", en: "Comment" },
+    "reviews.comment_ph" => {
+        bg: "Споделете вашето преживяване…",
+        en: "Share your experience…"
+    },
+    "reviews.submit" => { bg: "Изпрати", en: "Submit" },
+    "err.review_rating" => { bg: "Оценката трябва да е между 1 и 5.", en: "Rating must be between 1 and 5." },
+
     // Плащане
     "payment.title" => { bg: "Плащане", en: "Payment" },
     "payment.pay_card" => { bg: "Плати с карта", en: "Pay by card" },

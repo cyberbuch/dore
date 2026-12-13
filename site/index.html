@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DoShop — онлайн магазин, който работи за вас</title>
+    <meta name="description" content="DoShop — електронен магазин с Dioxus и SurrealDB: български и английски език, светла и тъмна тема, плащания с Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow.">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="wrap header-inner">
+            <div class="brand">DoShop</div>
+            <nav class="header-nav">
+                <button class="ghost" id="lang-toggle" type="button">EN</button>
+                <button class="ghost" id="theme-toggle" type="button" aria-label="Тема">◑</button>
+                <a class="btn small" href="https://github.com/cyberbuch/dore" rel="noopener">GitHub</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <section class="hero">
+            <div class="wrap">
+                <p class="eyebrow" data-i18n="eyebrow">Dioxus 0.7 · SurrealDB · едно приложение</p>
+                <h1 data-i18n="hero_title">Онлайн магазин, който работи за вас</h1>
+                <p class="lead" data-i18n="hero_lead">
+                    Пълен електронен магазин с плащания, доставки, фактури и одиторски файл към НАП —
+                    на български и английски, в светла и тъмна тема.
+                </p>
+                <div class="hero-actions">
+                    <a class="btn" href="https://github.com/cyberbuch/dore" rel="noopener" data-i18n="cta_github">Виж проекта</a>
+                    <a class="btn secondary" href="#features" data-i18n="cta_features">Какво включва</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="wrap" id="features">
+            <h2 data-i18n="features_title">Какво включва</h2>
+            <div class="grid">
+                <article class="card">
+                    <h3 data-i18n="f_i18n_t">Български и английски</h3>
+                    <p data-i18n="f_i18n">Цялата витрина и администрация на два езика, с преводи от един речник.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_theme_t">Светла и тъмна тема</h3>
+                    <p data-i18n="f_theme">Темите са модули — премествате пресета, а не компонентите.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_pay_t">Плащания като плъгини</h3>
+                    <p data-i18n="f_pay">Stripe (Checkout), Paysera (карта и банкови връзки, callback) и Airwallex.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_ship_t">Доставки като плъгини</h3>
+                    <p data-i18n="f_ship">Еконт (XML API), Speedy (JSON API) и BoxNow (шкафове) — товарителници, статус и отказ.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_oss_t">OSS и ДДС в ЕС</h3>
+                    <p data-i18n="f_oss">VIES валидация и фактура с нулево ДДС (обратно начисляне) за чуждестранни фирми.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_nap_t">НАП и фактури</h3>
+                    <p data-i18n="f_nap">Одиторски файл по Наредба Н-18 и фактури с ЕИК/ДДС номер по чл. 52о.</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="wrap">
+            <h2 data-i18n="stack_title">Технологии</h2>
+            <ul class="stack">
+                <li>Dioxus 0.7 fullstack (Rust)</li>
+                <li>SurrealDB с миграции</li>
+                <li>Server functions и SSR</li>
+                <li>Едно binary, Docker образ</li>
+            </ul>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="wrap">
+            <span data-i18n="footer">DoShop — демо проект за електронна търговия. Валута: евро (€).</span>
+        </div>
+    </footer>
+
+    <script src="i18n.js"></script>
+</body>
+</html>

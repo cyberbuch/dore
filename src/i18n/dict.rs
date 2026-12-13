@@ -615,6 +615,25 @@ translations! {
     "admin.orders.bulk_pick_status" => { bg: "Избери статус…", en: "Pick status…" },
     "admin.orders.bulk_apply" => { bg: "Приложи", en: "Apply" },
     "admin.orders.bulk_done" => { bg: "Променени поръчки", en: "Orders changed" },
+    "admin.orders.manual_title" => { bg: "Ръчна поръчка", en: "Manual order" },
+    "admin.orders.manual_hint" => {
+        bg: "Телефонна поръчка от името на клиент — наличността се списва веднага.",
+        en: "Phone order on behalf of a customer — stock is deducted immediately."
+    },
+    "admin.orders.manual_customer" => { bg: "Клиент", en: "Customer" },
+    "admin.orders.manual_selected" => { bg: "Избран", en: "Selected" },
+    "admin.orders.manual_product" => { bg: "Добави продукт", en: "Add product" },
+    "admin.orders.manual_lines" => { bg: "Позиции", en: "Lines" },
+    "admin.orders.manual_no_lines" => { bg: "Няма добавени позиции.", en: "No lines added." },
+    "admin.orders.manual_name" => { bg: "Име за доставка", en: "Delivery name" },
+    "admin.orders.manual_phone" => { bg: "Телефон", en: "Phone" },
+    "admin.orders.manual_street" => { bg: "Адрес", en: "Street" },
+    "admin.orders.manual_city" => { bg: "Град", en: "City" },
+    "admin.orders.manual_create" => { bg: "Създай поръчка", en: "Create order" },
+    "admin.orders.manual_created" => {
+        bg: "Поръчката е създадена.",
+        en: "Order created."
+    },
     "err.too_many_items" => { bg: "Твърде много избрани елементи.", en: "Too many selected items." },
     "err.csv_empty" => { bg: "CSV файлът е празен.", en: "The CSV file is empty." },
     "err.csv_header" => { bg: "Липсва заглавен ред с code,name в CSV.", en: "CSV header must contain code,name." },

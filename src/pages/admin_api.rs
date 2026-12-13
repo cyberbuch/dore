@@ -612,6 +612,55 @@ pub async fn set_order_status(
         }
     }
 
+    // Отказ: връща списаната стока (committed) и освобождава резервациите.
+    if status == "cancelled" {
+        let reservations = query(&format!(
+            "SELECT id, product_id, variant_id, quantity, status FROM stock_reservation \
+             WHERE order_id = type::thing({}) AND status IN ['active', 'committed']",
+            sq(&id)
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        let mut stmts: Vec<String> = Vec::new();
+        for r in reservations.iter() {
+            let rid = r.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let pid = r.get("product_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let vid = r.get("variant_id").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let qty = r.get("quantity").and_then(|v| v.as_i64()).unwrap_or(0);
+            let st = r.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            let target = match &vid {
+                Some(v) => format!("variant:{}", crate::models::record_key(v)),
+                None => pid.clone(),
+            };
+            let table = if vid.is_some() { "variant" } else { "product" };
+            if st == "committed" {
+                stmts.push(format!(
+                    "UPDATE {} SET stock_quantity = stock_quantity + {} WHERE id = type::thing({})",
+                    table,
+                    qty,
+                    sq(&target)
+                ));
+            } else {
+                stmts.push(format!(
+                    "UPDATE {} SET reserved_quantity = reserved_quantity - {} \
+                     WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                    table,
+                    qty,
+                    sq(&target),
+                    qty
+                ));
+            }
+            stmts.push(format!(
+                "UPDATE stock_reservation SET status = 'released' WHERE id = type::thing({})",
+                sq(&rid)
+            ));
+        }
+        if !stmts.is_empty() {
+            use crate::db::transaction_multi;
+            transaction_multi(stmts).await.map_err(ServerFnError::new)?;
+        }
+    }
+
     crate::pages::order_api::load_order(&id)
         .await
         .map_err(ServerFnError::new)?
@@ -2690,4 +2739,111 @@ pub async fn dashboard_charts(token: String, days: i64) -> Result<ChartData, Ser
         days: points,
         top_products,
     })
+}
+
+// ---------- Ръчна поръчка от админ (ROADMAP 1.8) ----------
+
+/// Създава поръчка от името на избран клиент (телефонна поръчка).
+/// Наличността се списва веднага (поръчката е факт — без резервация).
+#[server]
+pub async fn admin_create_order(
+    token: String,
+    user_id: String,
+    lines: Vec<crate::models::OrderLineReq>,
+    address: crate::models::AddressSnapshot,
+) -> Result<Order, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    if user_id.trim().is_empty() {
+        return Err(ServerFnError::new("err.user_not_found"));
+    }
+    if lines.is_empty() {
+        return Err(ServerFnError::new("err.cart_empty"));
+    }
+
+    // Дедупликация по продукт и проверка на цените.
+    let mut merged: Vec<(String, i64, i64)> = Vec::new();
+    for line in lines {
+        if line.quantity < 1 {
+            return Err(ServerFnError::new("err.invalid_quantity"));
+        }
+        let pid = line.product_id.trim().to_string();
+        if pid.is_empty() {
+            return Err(ServerFnError::new("err.product_not_found"));
+        }
+        if let Some(existing) = merged.iter_mut().find(|e| e.0 == pid) {
+            existing.1 += line.quantity;
+            continue;
+        }
+        let rows = query(&format!(
+            "SELECT price_cents, active FROM ONLY type::thing({})",
+            sq(&pid)
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        let price = rows
+            .first()
+            .and_then(|v| v.get("price_cents"))
+            .and_then(|x| x.as_i64())
+            .ok_or_else(|| ServerFnError::new("err.product_not_found"))?;
+        merged.push((pid, line.quantity, price));
+    }
+
+    let total: i64 = merged.iter().map(|(_, q, price)| q * price).sum();
+    let order_ident = format!("orders:{}", crate::models::random_alnum(20).to_lowercase());
+    let code = crate::models::generate_order_code();
+    let address_json =
+        serde_json::to_string(&address).map_err(|_| ServerFnError::new("err.generic"))?;
+    let lines_json = serde_json::to_string(
+        &merged
+            .iter()
+            .map(|(pid, qty, price)| {
+                serde_json::json!({"id": pid, "qty": qty, "price": price})
+            })
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|_| ServerFnError::new("err.generic"))?;
+
+    let script = format!(
+        "LET $uid = {};\n\
+         LET $lines = {};\n\
+         LET $order = type::thing('{}');\n\
+         CREATE {} SET code = {}, user_id = type::thing($uid), status = '{}', \
+         total_cents = {}, discount_cents = 0, shipping_cents = 0, final_cents = {}, \
+         coupon_code = NONE, address = {}, buyer = NONE, vies_valid = NONE, vies_name = NONE, \
+         created_at = time::now();\n\
+         FOR $line IN $lines {{\n\
+             LET $pid = $line.id;\n\
+             LET $qty = $line.qty;\n\
+             LET $before = type::thing($pid).stock_quantity;\n\
+             UPDATE product SET stock_quantity = stock_quantity - $qty \
+                 WHERE id = type::thing($pid) AND stock_quantity >= $qty;\n\
+             LET $after = type::thing($pid).stock_quantity;\n\
+             IF $after - $before != -$qty {{ THROW 'err.insufficient_stock'; }}\n\
+             CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
+                 variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
+             CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
+                 variant_id = NONE, quantity = $qty, status = 'committed', \
+                 expires_at = time::now() + 3650d;\n\
+         }};",
+        sq(&user_id),
+        lines_json,
+        order_ident,
+        order_ident,
+        sq(&code),
+        crate::models::ORDER_STATUS_NEW,
+        total,
+        total,
+        address_json
+    );
+    crate::db::transaction(vec![script])
+        .await
+        .map_err(ServerFnError::new)?;
+
+    crate::pages::order_api::load_order(&order_ident)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.generic"))
 }

@@ -1,10 +1,11 @@
-use crate::components::common::{Alert, LoadingSpinner};
+use crate::components::common::{Alert, LoadingSpinner, Modal};
 use crate::components::catalog::Pagination;
 use crate::i18n::{self, tr};
-use crate::models::ROLE_ADMIN;
+use crate::models::{AddressSnapshot, OrderLineReq, ROLE_ADMIN};
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    admin_bulk_set_order_status, admin_list_orders, boxnow_cancel_shipment,
+    CustomerRow, admin_bulk_set_order_status, admin_create_order, admin_list_customers,
+    admin_list_orders, admin_list_products, boxnow_cancel_shipment,
     boxnow_create_shipment, econt_cancel_shipment, econt_create_shipment, econt_track,
     set_order_status, speedy_cancel_shipment, speedy_create_shipment, speedy_track,
 };
@@ -35,6 +36,40 @@ pub fn AdminOrders() -> Element {
     let mut filter = use_signal(String::new);
     let mut error = use_signal(|| None::<String>);
     let mut notice = use_signal(|| None::<String>);
+
+    // Ръчна поръчка от админ (телефонни поръчки) — ROADMAP 1.8.
+    let mut manual_open = use_signal(|| false);
+    let mut man_cust_query = use_signal(String::new);
+    let mut man_user = use_signal(|| None::<CustomerRow>);
+    let mut prod_query = use_signal(String::new);
+    let mut man_lines = use_signal(Vec::<(String, String, i64)>::new);
+    let mut man_name = use_signal(String::new);
+    let mut man_phone = use_signal(String::new);
+    let mut man_street = use_signal(String::new);
+    let mut man_city = use_signal(String::new);
+
+    let man_custs = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let q = man_cust_query();
+        let _ = tick();
+        async move { admin_list_customers(token, Some(q), 1, 8).await }
+    })?;
+    let man_prods = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { admin_list_products(token, 1, 50).await }
+    })?;
+    let prod_items: Vec<crate::models::Product> = match &*man_prods.read() {
+        Some(Ok(list)) => {
+            let q = prod_query().trim().to_lowercase();
+            list.items
+                .iter()
+                .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q))
+                .cloned()
+                .collect()
+        }
+        _ => Vec::new(),
+    };
     let mut selected = use_signal(Vec::<String>::new);
     let mut bulk_status = use_signal(String::new);
     let mut bulk_busy = use_signal(|| false);
@@ -60,6 +95,11 @@ pub fn AdminOrders() -> Element {
         }
 
         div { class: "toolbar",
+            button {
+                class: "btn btn-primary",
+                onclick: move |_| manual_open.set(true),
+                {i18n::t("admin.orders.manual_title")}
+            }
             select {
                 class: "input",
                 style: "max-width: 220px;",
@@ -383,6 +423,182 @@ pub fn AdminOrders() -> Element {
                         }
                     }
                     Pagination { page: page, total_pages: total_pages }
+                }
+            }
+        }
+
+        Modal {
+            is_open: manual_open(),
+            title: i18n::t("admin.orders.manual_title"),
+            on_close: move |_| manual_open.set(false),
+            max_width: 720,
+            p { class: "hint", style: "margin-bottom: 12px;", {i18n::t("admin.orders.manual_hint")} }
+
+            div { class: "form-group",
+                label { class: "label", {i18n::t("admin.orders.manual_customer")} }
+                input {
+                    class: "input",
+                    value: "{man_cust_query}",
+                    oninput: move |e| {
+                        man_cust_query.set(e.value());
+                        man_user.set(None);
+                    },
+                }
+                match &*man_custs.read() {
+                    None => rsx! { LoadingSpinner {} },
+                    Some(Err(e)) => rsx! {
+                        Alert { message: tr(&e.to_string()), alert_type: Some("danger".to_string()) }
+                    },
+                    Some(Ok(list)) => rsx! {
+                        div { class: "customer-pick",
+                            for c in list.items.iter() {
+                                button {
+                                    class: if man_user().map(|u| u.id == c.id).unwrap_or(false) { "active" } else { "" },
+                                    onclick: {
+                                        let c = c.clone();
+                                        move |_| man_user.set(Some(c.clone()))
+                                    },
+                                    "{c.email}"
+                                    if let Some(n) = c.name.as_ref().filter(|n| !n.trim().is_empty()) {
+                                        span { class: "muted small", " — " "{n}" }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                }
+                if let Some(u) = man_user() {
+                    p { class: "hint", {i18n::t("admin.orders.manual_selected")} ": " "{u.email}" }
+                }
+            }
+
+            div { class: "form-group",
+                label { class: "label", {i18n::t("admin.orders.manual_product")} }
+                input {
+                    class: "input",
+                    value: "{prod_query}",
+                    oninput: move |e| prod_query.set(e.value()),
+                }
+                div { class: "customer-pick",
+                    for p in prod_items.iter() {
+                        button {
+                            class: "btn btn-ghost btn-sm",
+                            onclick: {
+                                let p = p.clone();
+                                move |_| {
+                                    let mut lines = man_lines();
+                                    match lines.iter_mut().find(|l| l.0 == p.id) {
+                                        Some(l) => l.2 += 1,
+                                        None => lines.push((p.id.clone(), p.name.clone(), 1)),
+                                    }
+                                    man_lines.set(lines);
+                                }
+                            },
+                            "+ {p.name}"
+                        }
+                    }
+                }
+            }
+
+            div { class: "form-group",
+                label { class: "label", {i18n::t("admin.orders.manual_lines")} }
+                if man_lines().is_empty() {
+                    p { class: "muted", {i18n::t("admin.orders.manual_no_lines")} }
+                }
+                for (idx, (_pid, name, qty)) in man_lines().iter().enumerate() {
+                    div { class: "manual-line",
+                        span { "{name}" }
+                        input {
+                            class: "input",
+                            style: "max-width: 90px;",
+                            value: "{qty}",
+                            oninput: move |e| {
+                                let mut lines = man_lines();
+                                if let Ok(v) = e.value().parse::<i64>() {
+                                    lines[idx].2 = v.max(1);
+                                }
+                                man_lines.set(lines);
+                            },
+                        }
+                        button {
+                            class: "btn btn-ghost btn-sm",
+                            onclick: move |_| {
+                                let mut lines = man_lines();
+                                lines.remove(idx);
+                                man_lines.set(lines);
+                            },
+                            {i18n::t("cart.remove")}
+                        }
+                    }
+                }
+            }
+
+            div { class: "form-grid",
+                div { class: "form-group",
+                    label { class: "label", {i18n::t("admin.orders.manual_name")} }
+                    input { class: "input", value: "{man_name}", oninput: move |e| man_name.set(e.value()) }
+                }
+                div { class: "form-group",
+                    label { class: "label", {i18n::t("admin.orders.manual_phone")} }
+                    input { class: "input", value: "{man_phone}", oninput: move |e| man_phone.set(e.value()) }
+                }
+                div { class: "form-group",
+                    label { class: "label", {i18n::t("admin.orders.manual_street")} }
+                    input { class: "input", value: "{man_street}", oninput: move |e| man_street.set(e.value()) }
+                }
+                div { class: "form-group",
+                    label { class: "label", {i18n::t("admin.orders.manual_city")} }
+                    input { class: "input", value: "{man_city}", oninput: move |e| man_city.set(e.value()) }
+                }
+            }
+
+            div { style: "display: flex; gap: 10px; justify-content: flex-end;",
+                button {
+                    class: "btn btn-primary",
+                    onclick: move |_| {
+                        let Some(user) = man_user() else {
+                            error.set(Some(i18n::t("err.user_not_found").to_string()));
+                            return;
+                        };
+                        if man_name().trim().is_empty() || man_phone().trim().is_empty() {
+                            error.set(Some(i18n::t("checkout.address_validation").to_string()));
+                            return;
+                        }
+                        let lines: Vec<OrderLineReq> = man_lines()
+                            .iter()
+                            .map(|(pid, _, qty)| OrderLineReq {
+                                product_id: pid.clone(),
+                                quantity: *qty,
+                                variant_id: None,
+                            })
+                            .collect();
+                        if lines.is_empty() {
+                            error.set(Some(i18n::t("err.cart_empty").to_string()));
+                            return;
+                        }
+                        let address = AddressSnapshot {
+                            name: man_name().trim().to_string(),
+                            phone: man_phone().trim().to_string(),
+                            email: Some(user.email.clone()),
+                            street: man_street().trim().to_string(),
+                            city: man_city().trim().to_string(),
+                            country: "България".to_string(),
+                        };
+                        let token = crate::auth::sess_token();
+                        spawn(async move {
+                            match admin_create_order(token, user.id.clone(), lines, address).await {
+                                Ok(_) => {
+                                    notice.set(Some(i18n::t("admin.orders.manual_created").to_string()));
+                                    error.set(None);
+                                    manual_open.set(false);
+                                    man_lines.set(Vec::new());
+                                    tick += 1;
+                                }
+                                Err(e) => error.set(Some(tr(&e.to_string()))),
+                            }
+                        });
+                    },
+                    {i18n::t("admin.orders.manual_create")}
                 }
             }
         }

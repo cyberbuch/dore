@@ -64,7 +64,44 @@ pub fn ProductDetail(id: String) -> Element {
                         }
                     });
                 let seo_kw = p.seo_keywords(locale).unwrap_or_default().to_string();
-                let page_url = format!("https://doshop.sbs/products/{}", p.id);
+                let page_url = format!("https://doshop.sbs/products/{}", p.code);
+                let available = crate::models::available_stock(p.stock_quantity, p.reserved_quantity);
+                // JSON-LD за rich snippets в Google (Product + Offer + Rating).
+                let json_ld = {
+                    let rating = if p.review_count > 0 {
+                        serde_json::json!({
+                            "@type": "AggregateRating",
+                            "ratingValue": p.avg_rating,
+                            "reviewCount": p.review_count,
+                        })
+                    } else {
+                        serde_json::Value::Null
+                    };
+                    let v = serde_json::json!({
+                        "@context": "https://schema.org",
+                        "@type": "Product",
+                        "name": name,
+                        "description": description,
+                        "sku": code,
+                        "image": images.first(),
+                        "aggregateRating": rating,
+                        "offers": {
+                            "@type": "Offer",
+                            "url": page_url,
+                            "price": format!("{:.2}", p.price),
+                            "priceCurrency": "EUR",
+                            "availability": if available > 0 {
+                                "https://schema.org/InStock"
+                            } else {
+                                "https://schema.org/OutOfStock"
+                            },
+                        }
+                    });
+                    // </ в JSON ще счупи script тага — екранираме.
+                    serde_json::to_string(&v)
+                        .unwrap_or_default()
+                        .replace("</", "<\\/")
+                };
 
                 rsx! {
                     document::Title { "{seo_title} — DoShop" }
@@ -84,6 +121,7 @@ pub fn ProductDetail(id: String) -> Element {
                     document::Meta { name: "twitter:card", content: "summary_large_image" }
                     document::Meta { name: "twitter:title", content: seo_title.clone() }
                     document::Meta { name: "twitter:description", content: seo_desc.clone() }
+                    script { r#type: "application/ld+json", dangerous_inner_html: "{json_ld}" }
                     div { class: "card product-detail",
                         div { class: "product-gallery",
                             div { class: "product-gallery-main",
@@ -172,6 +210,32 @@ pub fn ProductDetail(id: String) -> Element {
                                             },
                                             {i18n::t("catalog.add")}
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    {
+                        // Етикет/спецификация, извлечена от AI (снимка/PDF) или
+                        // въведена ръчно — показваме я на клиента, не само в админ.
+                        let label_text = p
+                            .label_data
+                            .as_deref()
+                            .and_then(|j| serde_json::from_str::<serde_json::Value>(j).ok())
+                            .map(|v| {
+                                crate::models::label_as_text(
+                                    &v,
+                                    if locale == crate::i18n::Locale::Bg { "bg" } else { "en" },
+                                )
+                            })
+                            .filter(|t| !t.trim().is_empty());
+                        rsx! {
+                            if let Some(text) = label_text {
+                                div { class: "card", style: "margin-top: 26px;",
+                                    h2 { {i18n::t("product.label_title")} }
+                                    pre { style: "white-space: pre-wrap; font-family: inherit; margin: 0;",
+                                        "{text}"
                                     }
                                 }
                             }

@@ -3,7 +3,7 @@ use crate::i18n::{self, tr};
 use crate::models::{LoginResult, User, ROLE_USER};
 use dioxus::prelude::*;
 
-fn valid_email(email: &str) -> bool {
+pub(crate) fn valid_email(email: &str) -> bool {
     let e = email.trim();
     e.len() >= 5 && e.contains('@') && e.contains('.')
 }
@@ -24,6 +24,18 @@ pub async fn register_user(
     if password.chars().count() < 6 {
         return Err(ServerFnError::new("err.password_short"));
     }
+    // Rate limit: 5 регистрации/час на имейл + 100/час общо (анти-спам).
+    if !crate::server::ratelimit::hit(
+        &format!("register:{}", email),
+        5,
+        std::time::Duration::from_secs(3600),
+    ) || !crate::server::ratelimit::hit(
+        "register:*",
+        100,
+        std::time::Duration::from_secs(3600),
+    ) {
+        return Err(ServerFnError::new("err.too_many_attempts"));
+    }
 
     let existing = query(&format!(
         "SELECT id FROM user WHERE email = {} LIMIT 1",
@@ -31,7 +43,39 @@ pub async fn register_user(
     ))
     .await
     .map_err(ServerFnError::new)?;
-    if !existing.is_empty() {
+    if let Some(existing_user) = existing
+        .first()
+        .cloned()
+        .and_then(|v| serde_json::from_value::<User>(v).ok())
+    {
+        // Guest запис от guest checkout — „ъпгрейд“ до пълноценен акаунт.
+        if existing_user.role == crate::models::ROLE_GUEST {
+            let hash = bcrypt::hash(&password, 12)
+                .map_err(|_| ServerFnError::new("err.generic"))?;
+            let uid = existing_user.id.clone().unwrap_or_default();
+            query(&format!(
+                "UPDATE user SET password_hash = '{}', role = {}, name = {}, is_active = true WHERE id = type::thing({})",
+                hash.replace('\\', "\\\\").replace('\'', "\\'"),
+                sq(crate::models::ROLE_USER),
+                sq_opt(&name),
+                sq(&uid)
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+            let rows = query(&format!(
+                "SELECT * FROM ONLY type::thing({})",
+                sq(&uid)
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+            let user: User = rows
+                .first()
+                .cloned()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .ok_or_else(|| ServerFnError::new("err.generic"))?;
+            let token = crate::server::session::issue(&uid).await?;
+            return Ok(LoginResult { user, token });
+        }
         return Err(ServerFnError::new("err.email_taken"));
     }
 
@@ -63,6 +107,18 @@ async fn login_user(email: String, password: String) -> Result<LoginResult, Serv
     use crate::db_helpers::sq;
 
     let email = email.trim().to_lowercase();
+    // Rate limit: 10 опита/15 мин на имейл + 300/15 мин общо (анти-brute-force).
+    if !crate::server::ratelimit::hit(
+        &format!("login:{}", email),
+        10,
+        std::time::Duration::from_secs(900),
+    ) || !crate::server::ratelimit::hit(
+        "login:*",
+        300,
+        std::time::Duration::from_secs(900),
+    ) {
+        return Err(ServerFnError::new("err.too_many_attempts"));
+    }
     let rows = query(&format!(
         "SELECT * FROM user WHERE email = {} LIMIT 1",
         sq(&email)

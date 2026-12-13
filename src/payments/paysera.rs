@@ -58,6 +58,36 @@ fn decode_data(data: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).to_string())
 }
 
+/// Правилен percent-decode: байтовете се сглобяват и после се четат като
+/// UTF-8 (старата версия превръщаше всеки байт в отделен char и чупеше
+/// кирилицата и другите многобайтови символи).
+fn urldecode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+        } else if bytes[i] == b'%' && i + 2 < bytes.len() {
+            match u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""), 16) {
+                Ok(b) => {
+                    out.push(b);
+                    i += 3;
+                }
+                Err(_) => {
+                    out.push(bytes[i]);
+                    i += 1;
+                }
+            }
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn parse_query(text: &str) -> HashMap<String, String> {
     let mut map = HashMap::new();
     for pair in text.split('&') {
@@ -65,22 +95,7 @@ fn parse_query(text: &str) -> HashMap<String, String> {
             Some((k, v)) => (k, v),
             None => continue,
         };
-        let value = value.replace('+', " ");
-        let value: String = value
-            .split('%')
-            .enumerate()
-            .map(|(i, part)| {
-                if i == 0 {
-                    return part.to_string();
-                }
-                let (hex, rest) = part.split_at(part.len().min(2));
-                match u8::from_str_radix(hex, 16) {
-                    Ok(byte) => format!("{}{}", byte as char, rest),
-                    Err(_) => format!("%{}", part),
-                }
-            })
-            .collect();
-        map.insert(key.to_string(), value);
+        map.insert(urldecode(key), urldecode(value));
     }
     map
 }
@@ -112,7 +127,9 @@ pub async fn create_session(
     ];
     if let Some(address) = &order.address {
         params.push(("p_firstname".into(), address.name.clone()));
-        params.push(("p_email".into(), buyer_email(order).unwrap_or_default()));
+    }
+    if let Some(email) = buyer_email(order).await {
+        params.push(("p_email".into(), email));
     }
 
     let data = base64::engine::general_purpose::STANDARD.encode(urlencode_query(&params));
@@ -126,10 +143,23 @@ pub async fn create_session(
     })
 }
 
-fn buyer_email(order: &Order) -> Option<String> {
-    // Имейлът на купувача се пази само в поръчката като част от адреса;
-    // при нужда се добавя поле в AddressSnapshot.
-    None
+/// Имейлът на купувача — от user записа на поръчката (за p_email при Paysera).
+async fn buyer_email(order: &Order) -> Option<String> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+    let uid = order.user_id.trim();
+    if uid.is_empty() {
+        return None;
+    }
+    let full = if uid.contains(':') {
+        uid.to_string()
+    } else {
+        format!("user:{}", uid)
+    };
+    let rows = query(&format!("SELECT email FROM ONLY type::thing({})", sq(&full)))
+        .await
+        .ok()?;
+    rows.first()?.get("email")?.as_str().map(|s| s.to_string())
 }
 
 fn public_base(s: &PayseraSettings) -> String {
@@ -356,6 +386,15 @@ mod tests {
         assert_eq!(fields.get("orderid").map(String::as_str), Some("SO1"));
         assert_eq!(fields.get("status").map(String::as_str), Some("1"));
         assert_eq!(fields.get("amount").map(String::as_str), Some("2500"));
+    }
+
+    #[test]
+    fn decodes_utf8_percent_encoded() {
+        // "Поръчка" като percent-encoded UTF-8 — старият декодер връщаше
+        // развалени знаци, новият връща правилния низ.
+        let raw = "paytext=%D0%9F%D0%BE%D1%80%D1%8A%D1%87%D0%BA%D0%B0";
+        let fields = parse_query(raw);
+        assert_eq!(fields.get("paytext").map(String::as_str), Some("Поръчка"));
     }
 
     #[test]

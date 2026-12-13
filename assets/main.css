@@ -746,3 +746,23 @@ select.input { appearance: auto; }
 }
 .image-chip-remove:hover { background: var(--danger, #c0392b); }
 .image-upload-hint { font-size: 0.8rem; margin: 6px 0 0; }
+
+/* Cookie consent банер (GDPR) */
+.consent-banner {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1000;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 12px 20px;
+    background: var(--panel, #fff);
+    border-top: 1px solid var(--border, #e2e2e2);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+}
+.consent-text { margin: 0; font-size: 0.85rem; }
+.consent-actions { display: flex; gap: 8px; }

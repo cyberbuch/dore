@@ -104,6 +104,14 @@ fn check_coupon(coupon: &Coupon, total_cents: i64) -> Result<(), &'static str> {
 
 #[server]
 pub async fn validate_coupon(code: String, subtotal_cents: i64) -> Result<CouponPreview, ServerFnError> {
+    // Публичен ендпойнт — глобален лимит против изброяване на купони.
+    if !crate::server::ratelimit::hit(
+        "coupon:*",
+        120,
+        std::time::Duration::from_secs(60),
+    ) {
+        return Err(ServerFnError::new("err.too_many_attempts"));
+    }
     let coupon = find_coupon(code.trim())
         .await
         .map_err(ServerFnError::new)?;
@@ -179,6 +187,11 @@ pub fn order_from_value(v: &Value) -> Option<Order> {
             .get("vies_name")
             .and_then(|x| x.as_str())
             .map(|s| s.to_string()),
+        terms_accepted_at: v
+            .get("terms_accepted_at")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        guest_token: None,
     })
 }
 
@@ -253,6 +266,39 @@ pub async fn get_order(token: String, id: String) -> Result<Option<Order>, Serve
     }
 }
 
+/// Намира потребител по имейл или създава „guest“ запис (без парола) —
+/// за guest checkout. При регистрация с имейла записът става пълен акаунт.
+#[cfg(feature = "server")]
+async fn find_or_create_guest(email: &str, name: &str) -> Result<crate::models::User, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::{sq, sq_opt};
+    let rows = query(&format!(
+        "SELECT * FROM user WHERE email = {} LIMIT 1",
+        sq(email)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    if let Some(u) = rows
+        .first()
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+    {
+        return Ok(u);
+    }
+    let rows = query(&format!(
+        "CREATE user SET email = {}, name = {}, role = {}, is_active = true",
+        sq(email),
+        sq_opt(&Some(name.to_string())),
+        sq(crate::models::ROLE_GUEST)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    rows.first()
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .ok_or_else(|| ServerFnError::new("err.generic"))
+}
+
 #[server]
 pub async fn place_order(
     token: String,
@@ -260,11 +306,32 @@ pub async fn place_order(
     coupon_code: Option<String>,
     address: Option<AddressSnapshot>,
     buyer: Option<crate::models::BuyerInfo>,
+    accept_terms: bool,
 ) -> Result<Order, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::{sq, sq_opt};
 
-    let user = crate::server::guard::require_user(&token).await?;
+    if !accept_terms {
+        return Err(ServerFnError::new("err.terms_required"));
+    }
+
+    // Guest checkout: без токен — потребител по имейл от адреса (guest запис).
+    // Сесия се издава САМО за guest запис (без парола) — иначе ще е takeover
+    // на чужд акаунт само по познат имейл.
+    let user = if token.trim().is_empty() {
+        let email = address
+            .as_ref()
+            .and_then(|a| a.email.clone())
+            .unwrap_or_default();
+        let email = email.trim().to_lowercase();
+        if !crate::pages::login::valid_email(&email) {
+            return Err(ServerFnError::new("err.invalid_email"));
+        }
+        let name = address.as_ref().map(|a| a.name.clone()).unwrap_or_default();
+        find_or_create_guest(&email, &name).await?
+    } else {
+        crate::server::guard::require_user(&token).await?
+    };
 
     // Данни за фактура: юридическо лице изисква фирма. България — ЕИК и
     // по желание данъчен номер; чужбина — данъчен номер, който се
@@ -460,7 +527,7 @@ pub async fn place_order(
          CREATE {} SET code = {}, user_id = type::thing($uid), status = '{}', \
          total_cents = {}, discount_cents = {}, shipping_cents = {}, final_cents = {}, \
          coupon_code = {}, address = {}, buyer = {}, vies_valid = {}, vies_name = {}, \
-         created_at = time::now();\n\
+         created_at = time::now(), terms_accepted_at = time::now();\n\
          FOR $line IN $lines {{\n\
              LET $pid = $line.id;\n\
              LET $qty = $line.qty;\n\
@@ -493,8 +560,13 @@ pub async fn place_order(
     );
 
     if let Some(c) = &coupon {
+        // Guard-нат инкремент в транзакцията: при едновременни поръчки
+        // max_usage не може да се надхвърли (проверката извън транзакцията
+        // е само за по-четава грешка).
         script.push_str(&format!(
-            "UPDATE coupon SET used_count = used_count + 1 WHERE id = type::thing({});\n",
+            "LET $upd = (UPDATE coupon SET used_count = used_count + 1 \
+             WHERE id = type::thing({}) AND (max_usage <= 0 OR used_count < max_usage));\n\
+             IF array::len($upd) = 0 {{ THROW 'err.coupon_max_usage'; }}\n",
             sq(&c.id)
         ));
     }
@@ -505,10 +577,19 @@ pub async fn place_order(
         .await
         .map_err(ServerFnError::new)?;
 
-    let order = load_order(&order_ident)
+    let mut order = load_order(&order_ident)
         .await
         .map_err(ServerFnError::new)?
         .ok_or_else(|| ServerFnError::new("err.generic"))?;
+
+    // Guest checkout: издаваме сесия САМО ако потребителят е guest запис
+    // (без парола). За съществуващ регистриран акаунт — не, иначе всеки
+    // знаещ чужд имейл получава достъп.
+    if token.trim().is_empty() && user.role == crate::models::ROLE_GUEST {
+        if let Ok(t) = crate::server::session::issue(&uid).await {
+            order.guest_token = Some(t);
+        }
+    }
 
     crate::server::notifier::push_order_event(
         &order.user_id,

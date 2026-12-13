@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 
 pub const ROLE_ADMIN: &str = "admin";
 pub const ROLE_USER: &str = "user";
+/// Гост при guest checkout — запис без парола; при регистрация с имейла
+/// се „Ъпгрейдва“ до пълноценен акаунт.
+pub const ROLE_GUEST: &str = "guest";
 
 /// Потребител на магазина. `id` е SurrealDB record id (`user:xxxxx`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -13,6 +16,9 @@ pub struct User {
     pub name: Option<String>,
     pub role: String,
     pub is_active: bool,
+    /// true при seed-нат админ с произволна/дефолтна парола — UI-то налага
+    /// смяна преди да продължи.
+    pub must_change_password: bool,
     #[serde(skip_serializing)]
     pub password_hash: Option<String>,
 }
@@ -373,6 +379,8 @@ pub struct CartItem {
 pub struct AddressSnapshot {
     pub name: String,
     pub phone: String,
+    /// Имейл за връзка и guest checkout (задължителен при гост).
+    pub email: Option<String>,
     pub street: String,
     pub city: String,
     pub country: String,
@@ -425,6 +433,11 @@ pub struct Order {
     /// Резултат от VIES проверката на данъчния номер (OSS плъгин).
     pub vies_valid: Option<bool>,
     pub vies_name: Option<String>,
+    /// Момент на приемане на Общите условия при поръчката.
+    pub terms_accepted_at: Option<String>,
+    /// Сесия, издадена при guest checkout (само за guest запис) — клиентът
+    /// я записва и може да плаща/вижда поръчката си без регистрация.
+    pub guest_token: Option<String>,
 }
 
 // ---------- Плащания ----------

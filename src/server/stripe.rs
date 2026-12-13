@@ -82,7 +82,25 @@ pub fn verify_signature(secret: &str, header: &str, body: &str) -> bool {
     }
 
     let expected = sign_payload(secret, &format!("{}.{}", ts, body));
-    signatures.iter().any(|s| s == &expected)
+    let expected_bytes = hex::decode(&expected).unwrap_or_default();
+    // Constant-time сравнение на байтовете (не на низовете с ==).
+    signatures.iter().any(|s| {
+        hex::decode(s)
+            .map(|sig| ct_eq(&sig, &expected_bytes))
+            .unwrap_or(false)
+    })
+}
+
+/// Constant-time сравнение на два байтови низа.
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 #[derive(Debug, Clone)]
@@ -395,6 +413,21 @@ pub async fn handle_event(event: &Value) -> Result<WebhookOutcome> {
                     .get("amount_total")
                     .and_then(|v| v.as_i64())
                     .unwrap_or(0);
+                // Сверка на сумата от събитието с очакваната по поръчката —
+                // defense-in-depth (подписът вече е проверен).
+                if let Ok(Some(o)) = crate::pages::order_api::load_order(&oid).await {
+                    if amount > 0 && amount != o.final_cents {
+                        tracing::warn!(
+                            "stripe: amount mismatch за поръчка {} (събитие {}, поръчка {}) — не се маркира платена",
+                            oid, amount, o.final_cents
+                        );
+                        return Ok(WebhookOutcome {
+                            event_id,
+                            handled: false,
+                            message: "amount mismatch".to_string(),
+                        });
+                    }
+                }
                 mark_paid(&oid, &intent, amount).await?;
                 message = "платено".to_string();
             }

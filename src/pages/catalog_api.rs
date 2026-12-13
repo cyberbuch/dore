@@ -48,22 +48,32 @@ pub async fn get_product(id: String) -> Result<Option<Product>, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    let full_id = if id.contains(':') {
-        id
+    // Slug URL: търсим по код (SKU), с fallback към record id — старите
+    // линкове /products/product:xxx продължават да работят.
+    let rows = if id.contains(':') {
+        query(&format!("SELECT * FROM ONLY type::thing({})", sq(&id)))
+            .await
+            .map_err(ServerFnError::new)?
     } else {
-        format!("product:{}", id)
+        query(&format!(
+            "SELECT * FROM product WHERE code = {} OR id = type::thing({}) LIMIT 1",
+            sq(&id),
+            sq(&format!("product:{}", id))
+        ))
+        .await
+        .map_err(ServerFnError::new)?
     };
-    let rows = query(&format!(
-        "SELECT * FROM ONLY type::thing({})",
-        sq(&full_id)
-    ))
-    .await
-    .map_err(ServerFnError::new)?;
 
     let value = match rows.first() {
         Some(v) => v.clone(),
         None => return Ok(None),
     };
+
+    // Деактивираните продукти не се показват публично (админът ги вижда
+    // през admin_list_products).
+    if !value.get("active").and_then(|a| a.as_bool()).unwrap_or(true) {
+        return Ok(None);
+    }
 
     let category = match value
         .get("category_id")
@@ -98,7 +108,8 @@ pub async fn list_products(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    let mut clauses: Vec<String> = Vec::new();
+    // Публичната витрина показва само активни продукти.
+    let mut clauses: Vec<String> = vec!["active = true".to_string()];
     if let Some(n) = name.as_deref().filter(|n| !n.trim().is_empty()) {
         clauses.push(format!("string::contains(name, {})", sq(n.trim())));
     }

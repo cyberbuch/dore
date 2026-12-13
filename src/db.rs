@@ -289,14 +289,34 @@ async fn seed_admin() -> Result<()> {
         .unwrap_or(0);
 
     if count == 0 {
-        let hash = bcrypt::hash("admin", 12)
+        dotenvy::dotenv().ok();
+        let email = env::var("ADMIN_EMAIL")
+            .ok()
+            .filter(|e| !e.trim().is_empty())
+            .unwrap_or_else(|| "admin@doshop.bg".to_string());
+        // Явна парола от средата — без принудителна смяна. Иначе генерираме
+        // произволна парола (логва се веднъж) и налагаме смяна при вход.
+        let (password, must_change) = match env::var("ADMIN_PASSWORD") {
+            Ok(p) if p.chars().count() >= 8 => (p, false),
+            _ => (crate::server::session::new_token(), true),
+        };
+        let hash = bcrypt::hash(&password, 12)
             .map_err(|e| AppError::Auth(format!("Failed to hash seed password: {}", e)))?;
         query(&format!(
-            "CREATE user SET email = 'admin@doshop.bg', name = 'Администратор', password_hash = '{}', role = 'admin', is_active = true",
-            hash.replace('\\', "\\\\").replace('\'', "\\'")
+            "CREATE user SET email = {}, name = 'Администратор', password_hash = '{}', role = 'admin', is_active = true, must_change_password = {}",
+            crate::db_helpers::sq(&email),
+            hash.replace('\\', "\\\\").replace('\'', "\\'"),
+            must_change
         ))
         .await?;
-        info!("Seeded default admin: admin@doshop.bg / admin (change the password!)");
+        if must_change {
+            error!(
+                "Seeded admin {} with a RANDOM password (shown once): {} — change it at first login!",
+                email, password
+            );
+        } else {
+            info!("Seeded admin from ADMIN_EMAIL/ADMIN_PASSWORD env vars");
+        }
     }
 
     Ok(())

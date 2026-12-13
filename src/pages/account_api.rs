@@ -190,7 +190,7 @@ pub async fn change_password(
     let user = crate::server::guard::require_user(&token).await?;
     let uid = user.id.clone().unwrap_or_default();
 
-    if new_password.chars().count() < 6 {
+    if new_password.chars().count() < 8 {
         return Err(ServerFnError::new("err.password_short"));
     }
     let hash = user
@@ -206,9 +206,18 @@ pub async fn change_password(
     let new_hash = bcrypt::hash(&new_password, 12)
         .map_err(|_| ServerFnError::new("err.generic"))?;
     query(&format!(
-        "UPDATE user SET password_hash = '{}' WHERE id = type::thing({})",
+        "UPDATE user SET password_hash = '{}', must_change_password = false WHERE id = type::thing({})",
         new_hash.replace('\\', "\\\\").replace('\'', "\\'"),
         sq(&uid)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    // Сигурност: при смяна на паролата останалите сесии се
+    // отнемат (текущата остава валидна).
+    query(&format!(
+        "UPDATE session SET revoked = true WHERE user_id = type::thing({}) AND token != {}",
+        sq(&uid),
+        sq(&token)
     ))
     .await
     .map_err(ServerFnError::new)?;

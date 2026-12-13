@@ -94,6 +94,10 @@ translations! {
         en: "Password must be at least 6 characters."
     },
     "err.password_mismatch" => { bg: "Паролите не съвпадат.", en: "Passwords do not match." },
+    "err.too_many_attempts" => {
+        bg: "Твърде много опити. Моля, опитайте по-късно.",
+        en: "Too many attempts. Please try again later."
+    },
     "err.validation" => { bg: "Моля, поправете отбелязаните полета.", en: "Please fix the highlighted fields." },
     "err.generic" => {
         bg: "Нещо се обърка. Опитайте отново.",
@@ -359,6 +363,7 @@ translations! {
     "catalog.stock.low" => { bg: "Малко наличност", en: "Low stock" },
     "catalog.stock.out" => { bg: "Изчерпано", en: "Out of stock" },
     "catalog.add" => { bg: "В количката", en: "Add to cart" },
+    "product.label_title" => { bg: "Етикет и спецификация", en: "Label & specifications" },
 
     // Навигация/количка
     "nav.cart" => { bg: "Количка", en: "Cart" },
@@ -412,6 +417,57 @@ translations! {
     "checkout.login_required" => {
         bg: "За да завършите поръчката, моля, влезте в профила си.",
         en: "Please sign in to finish your order."
+    },
+    "checkout.email" => { bg: "Имейл", en: "Email" },
+    "checkout.accept_terms" => {
+        bg: "Приемам",
+        en: "I accept the"
+    },
+    "err.terms_required" => {
+        bg: "Трябва да приемете Общите условия, за да направите поръчка.",
+        en: "You must accept the Terms to place an order."
+    },
+    "consent.text" => {
+        bg: "Използваме бисквитки, за да работи магазинът и да подобряваме услугата.",
+        en: "We use cookies to run the shop and improve our service."
+    },
+    "consent.accept" => { bg: "Приемам всички", en: "Accept all" },
+    "consent.necessary" => { bg: "Само задължителните", en: "Necessary only" },
+    "footer.terms" => { bg: "Общи условия", en: "Terms" },
+    "footer.privacy" => { bg: "Поверителност", en: "Privacy" },
+    "terms.title" => { bg: "Общи условия", en: "Terms & Conditions" },
+    "terms.p1" => {
+        bg: "Настоящите общи условия уреждат отношенията между оператора на онлайн магазина DoShop и потребителите при ползване на магазина и извършване на покупки.",
+        en: "These terms govern the relationship between the DoShop online store operator and users when using the store and making purchases."
+    },
+    "terms.p2" => {
+        bg: "Поръчка се счита за направена след потвърждаване от магазина и успешно плащане (или при плащане при доставка — при потвърждаване). Цените са в евро с включен ДДС.",
+        en: "An order is considered placed after confirmation by the store and successful payment (or, for cash on delivery, upon confirmation). Prices are in euro including VAT."
+    },
+    "terms.p3" => {
+        bg: "Доставката се извършва с куриер до посочения адрес или до автоматизиран шкаф. Срокът е до 5 работни дни след плащането.",
+        en: "Delivery is by courier to the given address or to a parcel locker, within 5 business days after payment."
+    },
+    "terms.p4" => {
+        bg: "Можете да връщете продукт в 14-дневен срок съгласно Закона за защита на потребителите, при запазена опаковка и ненарушен търговски вид.",
+        en: "You may return a product within 14 days under the Consumer Protection Act, with packaging intact and in resalable condition."
+    },
+    "privacy.title" => { bg: "Политика за поверителност", en: "Privacy Policy" },
+    "privacy.p1" => {
+        bg: "Обработваме личните ви данни (име, адрес, телефон, имейл) единствено за изпълнение на поръчката, фактуриране и връзка с вас — съгласно Регламент (ЕС) 2016/679 (GDPR).",
+        en: "We process your personal data (name, address, phone, email) solely to fulfil your order, invoice it and contact you — under Regulation (EU) 2016/679 (GDPR)."
+    },
+    "privacy.p2" => {
+        bg: "Данните се пазят в базата на магазина и не се предоставят на трети лица, освен на куриерската фирма за доставка и счетоводството при фактуриране.",
+        en: "Data is stored in the shop database and is not shared with third parties except the courier for delivery and accounting for invoicing."
+    },
+    "privacy.p3" => {
+        bg: "Използваме минимален набор бисквитки: сесия за вход, предпочитания за тема/език и вашия избор за съгласие. Можете да ги изтриете от браузъра по всяко време.",
+        en: "We use a minimal set of cookies: login session, theme/language preferences and your consent choice. You can delete them from your browser at any time."
+    },
+    "privacy.p4" => {
+        bg: "Имате право на достъп, коригиране и изтриване на личните си данни („право да бъдеш забравен“). За упражняване на правата пишете ни на имейла от футъра.",
+        en: "You have the right to access, rectify and erase your personal data. To exercise your rights, email us at the address in the footer."
     },
     "checkout.go_login" => { bg: "Вход", en: "Sign in" },
     "checkout.address_title" => { bg: "Адрес за доставка", en: "Delivery address" },
@@ -916,6 +972,10 @@ translations! {
     "profile.new_password" => { bg: "Нова парола", en: "New password" },
     "profile.change_password" => { bg: "Смени паролата", en: "Change password" },
     "profile.password_ok" => { bg: "Паролата е сменена.", en: "Password changed." },
+    "profile.must_change" => {
+        bg: "Задължителна смяна на паролата — за да продължите, въведете текущата и нова парола.",
+        en: "You must change your password before continuing — enter the current and a new password."
+    },
     "address.title" => { bg: "Адреси за доставка", en: "Delivery addresses" },
     "address.default_badge" => { bg: "По подразбиране", en: "Default" },
     "address.add" => { bg: "Нов адрес", en: "Add address" },

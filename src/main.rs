@@ -35,6 +35,7 @@ use pages::admin::nap::AdminNap;
 use pages::admin::settings::AdminSettings;
 use pages::home::Home;
 use pages::invoice_preview::InvoicePreview;
+use pages::legal::{Privacy, Terms};
 use pages::login::{Login, Register};
 use pages::not_found::NotFound;
 use pages::order_detail::OrderDetail;
@@ -68,6 +69,10 @@ pub enum Route {
     InvoicePreview { id: String },
     #[route("/profile")]
     Profile {},
+    #[route("/terms")]
+    Terms {},
+    #[route("/privacy")]
+    Privacy {},
     #[route("/settings/notifications")]
     NotificationSettings {},
     #[route("/admin")]
@@ -242,6 +247,8 @@ fn main() {
                     axum::routing::get(crate::payments::paysera::webhook_get)
                         .post(crate::payments::paysera::webhook_post),
                 )
+                .route("/robots.txt", axum::routing::get(crate::server::robots_txt))
+                .route("/sitemap.xml", axum::routing::get(crate::server::sitemap_xml))
                 .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App)
                 // Снимките пътуват base64 в JSON — вдигаме лимита над 5 MB файл.
                 .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024));

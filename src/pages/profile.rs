@@ -39,6 +39,20 @@ pub fn Profile() -> Element {
     }
 }
 
+/// Gate при задължителна смяна на паролата — рендира се вместо цялото
+/// приложение (в AppLayout), докато флагът must_change_password е вдигнат.
+#[component]
+pub fn MustChangePassword() -> Element {
+    i18n::subscribe();
+    rsx! {
+        div { class: "card", style: "max-width: 520px; margin: 48px auto;",
+            h2 { class: "card-title", {i18n::t("profile.password_title")} }
+            p { {i18n::t("profile.must_change")} }
+            ChangePasswordCard {}
+        }
+    }
+}
+
 #[component]
 fn ChangePasswordCard() -> Element {
     i18n::subscribe();
@@ -97,7 +111,18 @@ fn ChangePasswordCard() -> Element {
                     error.set(None);
                     spawn(async move {
                         match change_password(token, c, n).await {
-                            Ok(()) => { busy.set(false); ok.set(true); current.set(String::new()); new_pw.set(String::new()); confirm.set(String::new()); }
+                            Ok(()) => {
+                                busy.set(false);
+                                ok.set(true);
+                                current.set(String::new());
+                                new_pw.set(String::new());
+                                confirm.set(String::new());
+                                // Сваляме флага, за да се отвори приложението.
+                                if let Some(mut u) = crate::auth::CURRENT_USER.peek().clone() {
+                                    u.must_change_password = false;
+                                    *crate::auth::CURRENT_USER.write() = Some(u);
+                                }
+                            }
                             Err(e) => { busy.set(false); error.set(Some(tr(&e.to_string()))); }
                         }
                     });

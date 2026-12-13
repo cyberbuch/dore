@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 
 pub const SESSION_TTL_DAYS: i64 = 30;
 
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     let mut buf = [0u8; 32];
     use std::io::Read;
     if std::fs::File::open("/dev/urandom")

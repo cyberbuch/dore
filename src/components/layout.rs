@@ -97,6 +97,10 @@ pub fn Footer() -> Element {
                 div { class: "panel", style: "padding: 10px 14px;",
                     span { class: "muted small", {i18n::t("footer.navigation")} ": " }
                     Link { to: "/", class: "small", {i18n::t("nav.home")} }
+                    " · "
+                    Link { to: "/terms", class: "small", {i18n::t("footer.terms")} }
+                    " · "
+                    Link { to: "/privacy", class: "small", {i18n::t("footer.privacy")} }
                 }
             }
         }
@@ -105,10 +109,25 @@ pub fn Footer() -> Element {
 
 #[component]
 pub fn AppLayout() -> Element {
+    crate::auth::subscribe_user();
+    let must_change = CURRENT_USER
+        .peek()
+        .as_ref()
+        .map(|u| u.must_change_password)
+        .unwrap_or(false);
     rsx! {
         Header {}
-        main { class: "container", Outlet::<Route> {} }
+        main { class: "container",
+            if must_change {
+                // Задължителна смяна на паролата (напр. seed-нат админ с
+                // произволна парола) — показваме само формата, без навигация.
+                crate::pages::profile::MustChangePassword {}
+            } else {
+                Outlet::<Route> {}
+            }
+        }
         Footer {}
+        crate::components::consent::ConsentBanner {}
     }
 }
 

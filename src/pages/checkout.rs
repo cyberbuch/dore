@@ -18,6 +18,9 @@ pub fn Checkout() -> Element {
     let user = crate::auth::CURRENT_USER.read().clone();
     let authed = user.is_some();
 
+    let mut email = use_signal(|| {
+        user.as_ref().map(|u| u.email.clone()).unwrap_or_default()
+    });
     let mut name = use_signal(String::new);
     let mut phone = use_signal(String::new);
     let mut street = use_signal(String::new);
@@ -38,6 +41,7 @@ pub fn Checkout() -> Element {
     let mut form_error = use_signal(|| None::<String>);
     let mut conflict = use_signal(|| false);
     let mut placing = use_signal(|| false);
+    let mut accept_terms = use_signal(|| false);
 
     let items = cart_items();
     let subtotal = cart::subtotal_cents();
@@ -50,14 +54,8 @@ pub fn Checkout() -> Element {
     let oss = use_server_future(move || async move { oss_enabled().await })?;
     let oss_on = matches!(&*oss.read(), Some(Ok(true)));
 
-    if !authed {
-        return rsx! {
-            div { class: "empty-state",
-                h2 { {i18n::t("checkout.login_required")} }
-                Link { to: "/login", class: "btn btn-primary", {i18n::t("checkout.go_login")} }
-            }
-        };
-    }
+    // Guest checkout е позволен — имейлът е задължителен (за връзка и фактура).
+    let _ = authed;
 
     rsx! {
         div { class: "page-head", h1 { {i18n::t("checkout.title")} } }
@@ -75,6 +73,7 @@ pub fn Checkout() -> Element {
                     h2 { class: "card-title", {i18n::t("checkout.address_title")} }
                     p { class:"hint", style:"margin-bottom: 14px;", {i18n::t("checkout.address_hint")} }
                     div { class: "form-grid",
+                        FieldLine { label: i18n::t("checkout.email"), value: email }
                         FieldLine { label: i18n::t("checkout.name"), value: name }
                         FieldLine { label: i18n::t("checkout.phone"), value: phone }
                         FieldLine { label: i18n::t("checkout.street"), value: street }
@@ -249,13 +248,35 @@ pub fn Checkout() -> Element {
                     span { {i18n::t("orders.total")} }
                     span { "{i18n::money(crate::models::from_cents(total))}" }
                 }
+                div { class: "form-group", style: "margin-top: 14px; display: flex; gap: 8px; align-items: flex-start;",
+                    input {
+                        r#type: "checkbox",
+                        id: "accept-terms",
+                        checked: accept_terms(),
+                        onchange: move |e| accept_terms.set(e.checked()),
+                    }
+                    label { r#for: "accept-terms", class: "small",
+                        {i18n::t("checkout.accept_terms")} " "
+                        Link { to: "/terms", {i18n::t("footer.terms")} }
+                        " · "
+                        Link { to: "/privacy", {i18n::t("footer.privacy")} }
+                    }
+                }
                 button {
                     class: "btn btn-primary btn-block",
                     style: "margin-top: 14px;",
                     disabled: placing() || items.is_empty(),
                     onclick: move |_| {
-                        let n = name(); let ph = phone(); let st = street();
+                        let em = email(); let n = name(); let ph = phone(); let st = street();
                         let c = city(); let co = country();
+                        if em.trim().is_empty() {
+                            form_error.set(Some(i18n::t("err.invalid_email").to_string()));
+                            return;
+                        }
+                        if !accept_terms() {
+                            form_error.set(Some(i18n::t("err.terms_required").to_string()));
+                            return;
+                        }
                         if [n.trim(), ph.trim(), st.trim(), c.trim(), co.trim()].iter().any(|v| v.is_empty()) {
                             form_error.set(Some(i18n::t("checkout.address_validation").to_string()));
                             return;
@@ -263,6 +284,7 @@ pub fn Checkout() -> Element {
                         let addr = AddressSnapshot {
                             name: n.trim().to_string(),
                             phone: ph.trim().to_string(),
+                            email: Some(em.trim().to_lowercase()),
                             street: st.trim().to_string(),
                             city: c.trim().to_string(),
                             country: co.trim().to_string(),
@@ -314,10 +336,14 @@ pub fn Checkout() -> Element {
                         conflict.set(false);
                         form_error.set(None);
                         spawn(async move {
-                            match place_order(token, lines, code, Some(addr), buyer).await {
+                            match place_order(token, lines, code, Some(addr), buyer, accept_terms()).await {
                                 Ok(order) => {
                                     placing.set(false);
                                     cart::clear_cart();
+                                    // Guest checkout: сървърът е издал сесия за guest записа.
+                                    if let Some(t) = order.guest_token.clone() {
+                                        *crate::auth::SESSION_TOKEN.write() = Some(t);
+                                    }
                                     // След поръчката — към страницата за плащане.
                                     nav.push(format!("/checkout/payment/{}", order.id));
                                 }

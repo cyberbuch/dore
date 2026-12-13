@@ -4,9 +4,9 @@ use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    admin_list_orders, boxnow_cancel_shipment, boxnow_create_shipment, econt_cancel_shipment,
-    econt_create_shipment, econt_track, set_order_status, speedy_cancel_shipment,
-    speedy_create_shipment, speedy_track,
+    admin_bulk_set_order_status, admin_list_orders, boxnow_cancel_shipment,
+    boxnow_create_shipment, econt_cancel_shipment, econt_create_shipment, econt_track,
+    set_order_status, speedy_cancel_shipment, speedy_create_shipment, speedy_track,
 };
 use dioxus::prelude::*;
 
@@ -34,6 +34,9 @@ pub fn AdminOrders() -> Element {
     let mut filter = use_signal(String::new);
     let mut error = use_signal(|| None::<String>);
     let mut notice = use_signal(|| None::<String>);
+    let mut selected = use_signal(Vec::<String>::new);
+    let mut bulk_status = use_signal(String::new);
+    let mut bulk_busy = use_signal(|| false);
 
     let current_page = page();
     let current_filter = filter();
@@ -70,6 +73,42 @@ pub fn AdminOrders() -> Element {
                 option { value: "cancelled", {i18n::t("orders.status.cancelled")} }
                 option { value: "payment_failed", {i18n::t("orders.status.payment_failed")} }
             }
+            if !selected().is_empty() {
+                span { class: "muted small", "{selected().len()} " {i18n::t("admin.orders.selected")} }
+                select {
+                    class: "input",
+                    style: "max-width: 180px;",
+                    value: "{bulk_status}",
+                    onchange: move |e| bulk_status.set(e.value()),
+                    option { value: "", {i18n::t("admin.orders.bulk_pick_status")} }
+                    option { value: "paid", {i18n::t("orders.status.paid")} }
+                    option { value: "in-progress", {i18n::t("orders.status.in_progress")} }
+                    option { value: "done", {i18n::t("orders.status.done")} }
+                    option { value: "cancelled", {i18n::t("orders.status.cancelled")} }
+                }
+                button {
+                    class: "btn btn-primary btn-sm",
+                    disabled: bulk_busy() || bulk_status().is_empty(),
+                    onclick: move |_| {
+                        let ids = selected();
+                        let st = bulk_status();
+                        let token = crate::auth::sess_token();
+                        bulk_busy.set(true);
+                        spawn(async move {
+                            match admin_bulk_set_order_status(token, ids, st).await {
+                                Ok(n) => {
+                                    notice.set(Some(format!("{}: {}", i18n::t("admin.orders.bulk_done"), n)));
+                                    selected.set(Vec::new());
+                                    tick += 1;
+                                }
+                                Err(e) => error.set(Some(tr(&e.to_string()))),
+                            }
+                            bulk_busy.set(false);
+                        });
+                    },
+                    {i18n::t("admin.orders.bulk_apply")}
+                }
+            }
         }
 
         match &*orders.read() {
@@ -80,10 +119,26 @@ pub fn AdminOrders() -> Element {
             Some(Ok(list)) => {
                 let total_pages = list.pagination.total_pages;
                 let rows = list.items.clone();
+                let header_rows = rows.clone();
                 rsx! {
                     div { class: "card table-wrap",
                         table { class: "table",
                             thead { tr {
+                                th {
+                                    input {
+                                        r#type: "checkbox",
+                                        checked: !header_rows.is_empty() && header_rows.iter().all(|o| selected().contains(&o.id)),
+                                        onchange: move |e| {
+                                            let mut sel = selected();
+                                            if e.checked() {
+                                                for o in header_rows.iter() { if !sel.contains(&o.id) { sel.push(o.id.clone()); } }
+                                            } else {
+                                                sel.retain(|id| !header_rows.iter().any(|o| &o.id == id));
+                                            }
+                                            selected.set(sel);
+                                        },
+                                    }
+                                }
                                 th { {i18n::t("orders.code")} }
                                 th { {i18n::t("orders.date")} }
                                 th { {i18n::t("orders.status")} }
@@ -94,7 +149,20 @@ pub fn AdminOrders() -> Element {
                             } }
                             tbody {
                                 for o in rows.iter() {
+                                    { let row_id = o.id.clone(); rsx! {
                                     tr {
+                                        td {
+                                            input {
+                                                r#type: "checkbox",
+                                                checked: selected().contains(&row_id),
+                                                onchange: move |e| {
+                                                    let mut sel = selected();
+                                                    if e.checked() { if !sel.contains(&row_id) { sel.push(row_id.clone()); } }
+                                                    else { sel.retain(|x| x != &row_id); }
+                                                    selected.set(sel);
+                                                },
+                                            }
+                                        }
                                         td { Link { to: "/orders/{o.id}", "{o.code}" } }
                                         td { class: "muted small",
                                             "{o.created_at.as_deref().map(|d| &d[..10.min(d.len())]).unwrap_or_default()}"
@@ -286,6 +354,7 @@ pub fn AdminOrders() -> Element {
                                             Link { to: "/orders/{o.id}", class: "btn btn-ghost btn-sm", {i18n::t("common.view")} }
                                         }
                                     }
+                                    } }
                                 }
                             }
                         }

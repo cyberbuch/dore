@@ -5,7 +5,9 @@ use crate::models::{Category, Product, ROLE_ADMIN};
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
     add_product_stock, admin_list_products, ai_generate_seo, ai_translate_product,
-    ai_extract_label, delete_product, list_variants, save_product, upload_product_image, ProductSettings,
+    admin_bulk_delete_products, admin_bulk_set_products_active, admin_export_products_csv,
+    admin_import_products_csv, ai_extract_label, delete_product, list_variants, save_product,
+    upload_product_image, ProductSettings,
 };
 use crate::pages::catalog_api::list_categories;
 use dioxus::prelude::*;
@@ -60,6 +62,9 @@ pub fn AdminProducts() -> Element {
         stock: String,
     }
     let mut f_variants = use_signal(Vec::<VariantRow>::new);
+    let mut selected = use_signal(Vec::<String>::new);
+    let mut bulk_busy = use_signal(|| false);
+    let mut csv_info = use_signal(|| None::<String>);
     let mut f_label_kind = use_signal(|| "food".to_string());
     let mut f_label_lang = use_signal(|| "bg".to_string());
     let mut f_label_json = use_signal(String::new);
@@ -105,6 +110,123 @@ pub fn AdminProducts() -> Element {
                 },
                 {i18n::t("admin.new")}
             }
+            button {
+                class: "btn btn-secondary",
+                onclick: move |_| {
+                    let token = crate::auth::sess_token();
+                    spawn(async move {
+                        match admin_export_products_csv(token).await {
+                            Ok(csv) => crate::download::download_bytes("doshop-products.csv", csv.as_bytes()),
+                            Err(e) => error.set(Some(tr(&e.to_string()))),
+                        }
+                    });
+                },
+                {i18n::t("admin.products.export_csv")}
+            }
+            button {
+                class: "btn btn-secondary",
+                onclick: move |_| {
+                    #[cfg(feature = "web")]
+                    {
+                        use wasm_bindgen::JsCast;
+                        if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+                            if let Some(el) = doc.get_element_by_id("csv-import-input") {
+                                if let Ok(input) = el.dyn_into::<web_sys::HtmlInputElement>() {
+                                    input.click();
+                                }
+                            }
+                        }
+                    }
+                },
+                {i18n::t("admin.products.import_csv")}
+            }
+            input {
+                r#type: "file",
+                id: "csv-import-input",
+                accept: ".csv,text/csv",
+                style: "display: none;",
+                onchange: move |evt: FormEvent| {
+                    let Some(file) = evt.files().into_iter().next() else { return };
+                    spawn(async move {
+                        match file.read_string().await {
+                            Ok(text) => {
+                                let token = crate::auth::sess_token();
+                                match admin_import_products_csv(token, text).await {
+                                    Ok(rep) => {
+                                        csv_info.set(Some(format!("{}: {} / {}: {} / {}: {}",
+                                            i18n::t("admin.products.csv_created"), rep.created,
+                                            i18n::t("admin.products.csv_updated"), rep.updated,
+                                            i18n::t("admin.products.csv_errors"), rep.errors.len())));
+                                        if !rep.errors.is_empty() {
+                                            error.set(Some(rep.errors.join("; ")));
+                                        }
+                                        tick += 1;
+                                    }
+                                    Err(e) => error.set(Some(tr(&e.to_string()))),
+                                }
+                            }
+                            Err(_) => error.set(Some(i18n::t("err.generic").to_string())),
+                        }
+                    });
+                },
+            }
+            if !selected().is_empty() {
+                span { class: "muted small", "{selected().len()} " {i18n::t("admin.products.selected")} }
+                button {
+                    class: "btn btn-secondary btn-sm",
+                    disabled: bulk_busy(),
+                    onclick: move |_| {
+                        let ids = selected();
+                        let token = crate::auth::sess_token();
+                        bulk_busy.set(true);
+                        spawn(async move {
+                            match admin_bulk_set_products_active(token, ids, true).await {
+                                Ok(_) => { selected.set(Vec::new()); tick += 1; }
+                                Err(e) => error.set(Some(tr(&e.to_string()))),
+                            }
+                            bulk_busy.set(false);
+                        });
+                    },
+                    {i18n::t("admin.products.bulk_activate")}
+                }
+                button {
+                    class: "btn btn-secondary btn-sm",
+                    disabled: bulk_busy(),
+                    onclick: move |_| {
+                        let ids = selected();
+                        let token = crate::auth::sess_token();
+                        bulk_busy.set(true);
+                        spawn(async move {
+                            match admin_bulk_set_products_active(token, ids, false).await {
+                                Ok(_) => { selected.set(Vec::new()); tick += 1; }
+                                Err(e) => error.set(Some(tr(&e.to_string()))),
+                            }
+                            bulk_busy.set(false);
+                        });
+                    },
+                    {i18n::t("admin.products.bulk_deactivate")}
+                }
+                button {
+                    class: "btn btn-danger btn-sm",
+                    disabled: bulk_busy(),
+                    onclick: move |_| {
+                        let ids = selected();
+                        let token = crate::auth::sess_token();
+                        bulk_busy.set(true);
+                        spawn(async move {
+                            match admin_bulk_delete_products(token, ids).await {
+                                Ok(_) => { selected.set(Vec::new()); tick += 1; }
+                                Err(e) => error.set(Some(tr(&e.to_string()))),
+                            }
+                            bulk_busy.set(false);
+                        });
+                    },
+                    {i18n::t("admin.products.bulk_delete")}
+                }
+            }
+        }
+        if let Some(info) = csv_info() {
+            p { class: "alert alert-success", "{info}" }
         }
 
         match &*products.read() {
@@ -115,11 +237,27 @@ pub fn AdminProducts() -> Element {
             Some(Ok(list)) => {
                 let total_pages = list.pagination.total_pages;
                 let rows = list.items.clone();
+                let header_rows = rows.clone();
                 rsx! {
                     div { class: "card table-wrap",
                         table { class: "table",
                             thead {
                                 tr {
+                                    th {
+                                        input {
+                                            r#type: "checkbox",
+                                            checked: !header_rows.is_empty() && header_rows.iter().all(|p| selected().contains(&p.id)),
+                                            onchange: move |e| {
+                                                let mut sel = selected();
+                                                if e.checked() {
+                                                    for p in header_rows.iter() { if !sel.contains(&p.id) { sel.push(p.id.clone()); } }
+                                                } else {
+                                                    sel.retain(|id| !header_rows.iter().any(|p| &p.id == id));
+                                                }
+                                                selected.set(sel);
+                                            },
+                                        }
+                                    }
                                     th { {i18n::t("admin.products.name")} }
                                     th { {i18n::t("admin.products.code")} }
                                     th { {i18n::t("admin.products.price")} }
@@ -131,7 +269,20 @@ pub fn AdminProducts() -> Element {
                             }
                             tbody {
                                 for p in rows.iter() {
+                                    { let row_id = p.id.clone(); rsx! {
                                     tr {
+                                        td {
+                                            input {
+                                                r#type: "checkbox",
+                                                checked: selected().contains(&row_id),
+                                                onchange: move |e| {
+                                                    let mut sel = selected();
+                                                    if e.checked() { if !sel.contains(&row_id) { sel.push(row_id.clone()); } }
+                                                    else { sel.retain(|x| x != &row_id); }
+                                                    selected.set(sel);
+                                                },
+                                            }
+                                        }
                                         td {
                                             div { style: "display: flex; align-items: center; gap: 10px;",
                                                 img {
@@ -221,6 +372,7 @@ pub fn AdminProducts() -> Element {
                                             }
                                         }
                                     }
+                                    } }
                                 }
                             }
                         }

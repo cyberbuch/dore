@@ -2255,3 +2255,320 @@ pub async fn admin_set_user_active(
     }
     Ok(())
 }
+
+// ---------- Bulk операции и CSV импорт/експорт ----------
+
+#[server]
+pub async fn admin_bulk_delete_products(
+    token: String,
+    ids: Vec<String>,
+) -> Result<usize, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    if ids.len() > 500 {
+        return Err(ServerFnError::new("err.too_many_items"));
+    }
+    let mut deleted = 0usize;
+    for id in ids.iter().filter(|i| !i.is_empty()) {
+        // Не трием продукти, които участват в поръчки (историята остава).
+        let used = query(&format!(
+            "SELECT count() FROM order_line WHERE product_id = type::thing({}) GROUP ALL",
+            sq(id)
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        let n = used
+            .first()
+            .and_then(|v| v.get("count"))
+            .and_then(|c| c.as_i64())
+            .unwrap_or(0);
+        if n > 0 {
+            continue;
+        }
+        query(&format!(
+            "DELETE variant WHERE product_id = type::thing({})",
+            sq(id)
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        query(&format!("DELETE type::thing({})", sq(id)))
+            .await
+            .map_err(ServerFnError::new)?;
+        deleted += 1;
+    }
+    Ok(deleted)
+}
+
+#[server]
+pub async fn admin_bulk_set_products_active(
+    token: String,
+    ids: Vec<String>,
+    active: bool,
+) -> Result<usize, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    if ids.len() > 500 {
+        return Err(ServerFnError::new("err.too_many_items"));
+    }
+    let in_list = ids
+        .iter()
+        .filter(|i| !i.is_empty())
+        .map(|id| format!("type::thing({})", sq(id)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if in_list.is_empty() {
+        return Ok(0);
+    }
+    let rows = query(&format!(
+        "UPDATE product SET active = {} WHERE id IN [{}] RETURN AFTER",
+        active,
+        in_list
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(rows.len())
+}
+
+#[server]
+pub async fn admin_bulk_set_order_status(
+    token: String,
+    ids: Vec<String>,
+    status: String,
+) -> Result<usize, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    if ids.len() > 200 {
+        return Err(ServerFnError::new("err.too_many_items"));
+    }
+    let mut changed = 0usize;
+    for id in ids.iter().filter(|i| !i.is_empty()) {
+        let rows = query(&format!(
+            "SELECT status FROM ONLY type::thing({})",
+            sq(id)
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        let current = rows
+            .first()
+            .and_then(|v| v.get("status"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("")
+            .to_string();
+        if current.is_empty() || !crate::models::can_transition(&current, &status) {
+            continue;
+        }
+        query(&format!(
+            "UPDATE orders SET status = {} WHERE id = type::thing({})",
+            sq(&status),
+            sq(id)
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        changed += 1;
+    }
+    Ok(changed)
+}
+
+/// Експорт на каталога като CSV (заглавен ред: code,name,description,price_eur,stock,active,category).
+#[server]
+pub async fn admin_export_products_csv(token: String) -> Result<String, ServerFnError> {
+    use crate::db::query;
+
+    crate::server::guard::require_admin(&token).await?;
+    let rows = query(
+        "SELECT code, name, description, price_cents, stock_quantity, active, category_id FROM product ORDER BY code ASC",
+    )
+    .await
+    .map_err(ServerFnError::new)?;
+
+    fn esc(field: &str) -> String {
+        if field.contains([',', '"', '\n', '\r']) {
+            format!("\"{}\"", field.replace('"', "\"\""))
+        } else {
+            field.to_string()
+        }
+    }
+
+    let mut out = String::from("code,name,description,price_eur,stock,active,category\n");
+    for v in rows.iter() {
+        let code = v.get("code").and_then(|x| x.as_str()).unwrap_or("");
+        let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("");
+        let desc = v.get("description").and_then(|x| x.as_str()).unwrap_or("");
+        let price = v
+            .get("price_cents")
+            .and_then(|x| x.as_i64())
+            .map(crate::models::from_cents)
+            .unwrap_or(0.0);
+        let stock = v.get("stock_quantity").and_then(|x| x.as_i64()).unwrap_or(0);
+        let active = v.get("active").and_then(|x| x.as_bool()).unwrap_or(true);
+        let cat = v
+            .get("category_id")
+            .and_then(|x| x.as_str())
+            .map(crate::models::record_key)
+            .unwrap_or("");
+        out.push_str(&format!(
+            "{},{},{},{:.2},{},{},{}\n",
+            esc(code),
+            esc(name),
+            esc(desc),
+            price,
+            stock,
+            if active { "true" } else { "false" },
+            esc(cat)
+        ));
+    }
+    Ok(out)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct CsvImportReport {
+    pub created: i64,
+    pub updated: i64,
+    pub errors: Vec<String>,
+}
+
+/// Импорт на продукти от CSV (същия формат като експорта). Upsert по code.
+/// Ограничение: 5000 реда.
+#[server]
+pub async fn admin_import_products_csv(
+    token: String,
+    csv: String,
+) -> Result<CsvImportReport, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::{sq, sq_opt};
+
+    crate::server::guard::require_admin(&token).await?;
+
+    let rows = parse_csv(&csv);
+    if rows.is_empty() {
+        return Err(ServerFnError::new("err.csv_empty"));
+    }
+    let header: Vec<String> = rows[0].iter().map(|h| h.trim().to_lowercase()).collect();
+    let idx = |name: &str| header.iter().position(|h| h == name);
+    let (Some(i_code), Some(i_name)) = (idx("code"), idx("name")) else {
+        return Err(ServerFnError::new("err.csv_header"));
+    };
+    let i_desc = idx("description");
+    let i_price = idx("price_eur").or_else(|| idx("price"));
+    let i_stock = idx("stock").or_else(|| idx("stock_quantity"));
+    let i_active = idx("active");
+    let i_cat = idx("category").or_else(|| idx("category_code"));
+
+    if rows.len() - 1 > 5000 {
+        return Err(ServerFnError::new("err.csv_too_many"));
+    }
+
+    let mut report = CsvImportReport::default();
+    for (n, row) in rows.iter().enumerate().skip(1) {
+        let get = |i: Option<usize>| i.and_then(|i| row.get(i)).map(|s| s.trim()).unwrap_or("");
+        let code = get(Some(i_code));
+        let name = get(Some(i_name));
+        if code.is_empty() || name.is_empty() {
+            report.errors.push(format!("ред {}: липсва code или name", n + 1));
+            continue;
+        }
+        let price_cents = match i_price {
+            Some(i) => match row.get(i).and_then(|s| s.trim().replace(',', ".").parse::<f64>().ok()) {
+                Some(v) if v > 0.0 => crate::models::to_cents(v),
+                _ => {
+                    report.errors.push(format!("ред {}: невалидна цена", n + 1));
+                    continue;
+                }
+            },
+            None => 0,
+        };
+        let stock = get(i_stock).parse::<i64>().unwrap_or(0).max(0);
+        let active = match get(i_active).to_lowercase().as_str() {
+            "false" | "0" | "no" => false,
+            _ => true,
+        };
+        let desc = get(i_desc).to_string();
+        let cat = get(i_cat);
+        let cat_sql = if cat.is_empty() {
+            "NONE".to_string()
+        } else {
+            format!("type::thing({})", sq(&format!("category:{}", cat)))
+        };
+
+        let existing = query(&format!(
+            "SELECT id FROM product WHERE code = {} LIMIT 1",
+            sq(code)
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        if let Some(v) = existing.first() {
+            let pid = v.get("id").and_then(|x| x.as_str()).unwrap_or("");
+            query(&format!(
+                "UPDATE product SET name = {}, description = {}, price_cents = {}, stock_quantity = {}, active = {}, category_id = {} WHERE id = type::thing({})",
+                sq(name),
+                sq(&desc),
+                price_cents,
+                stock,
+                active,
+                cat_sql,
+                sq(pid)
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+            report.updated += 1;
+        } else {
+            query(&format!(
+                "CREATE product SET code = {}, name = {}, description = {}, price_cents = {}, stock_quantity = {}, reserved_quantity = 0, active = {}, images = [], avg_rating = 0, review_count = 0, category_id = {}, created_at = time::now()",
+                sq(code),
+                sq(name),
+                sq(&desc),
+                price_cents,
+                stock,
+                active,
+                cat_sql
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+            report.created += 1;
+        }
+    }
+    Ok(report)
+}
+
+/// Minimal CSV parser: запетая-разделител, двойни кавички с "" екраниране.
+pub fn parse_csv(input: &str) -> Vec<Vec<String>> {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut row: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut in_quotes = false;
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if in_quotes && chars.peek() == Some(&'"') => {
+                chars.next();
+                field.push('"');
+            }
+            '"' => in_quotes = !in_quotes,
+            ',' if !in_quotes => {
+                row.push(std::mem::take(&mut field));
+            }
+            '\n' if !in_quotes => {
+                row.push(std::mem::take(&mut field));
+                if !row.iter().all(|f| f.is_empty()) {
+                    rows.push(std::mem::take(&mut row));
+                }
+            }
+            '\r' if !in_quotes => {}
+            _ => field.push(c),
+        }
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        if !row.iter().all(|f| f.is_empty()) {
+            rows.push(row);
+        }
+    }
+    rows
+}

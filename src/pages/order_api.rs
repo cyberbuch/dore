@@ -544,7 +544,7 @@ pub async fn place_order(
         .map(|l| {
             serde_json::json!({
                 "id": l.product_id,
-                "vid": l.variant_id,
+                "vid": l.variant_id.clone().unwrap_or_default(),
                 "qty": l.quantity,
                 "price": line_price(l),
             })
@@ -580,7 +580,7 @@ pub async fn place_order(
              LET $pid = $line.id;\n\
              LET $vid = $line.vid;\n\
              LET $qty = $line.qty;\n\
-             IF $vid != NONE {{\n\
+             IF $vid != '' {{\n\
                  LET $before = type::thing($vid).reserved_quantity;\n\
                  UPDATE variant SET reserved_quantity = reserved_quantity + $qty \
                      WHERE id = type::thing($vid) AND stock_quantity - reserved_quantity >= $qty;\n\

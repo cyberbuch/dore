@@ -15,6 +15,52 @@ fn parse_sort(sort: &str) -> (Option<String>, bool) {
     }
 }
 
+#[cfg(feature = "web")]
+fn percent_decode(value: &str) -> String {
+    value
+        .split('%')
+        .enumerate()
+        .map(|(i, part)| {
+            if i == 0 {
+                return part.replace('+', " ");
+            }
+            let (hex, rest) = part.split_at(part.len().min(2));
+            match u8::from_str_radix(hex, 16) {
+                Ok(byte) => format!("{}{}", byte as char, rest),
+                Err(_) => format!("%{}", part),
+            }
+        })
+        .collect()
+}
+
+#[cfg(feature = "web")]
+fn percent_encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{:02X}", byte)),
+        }
+    }
+    out
+}
+
+/// Чете филтрите от URL query-то — споделените линкове запазват състояние.
+#[cfg(feature = "web")]
+fn read_query(search: &str) -> Vec<(String, String)> {
+    search
+        .trim_start_matches('?')
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .filter_map(|pair| {
+            let (k, v) = pair.split_once('=')?;
+            Some((percent_decode(k), percent_decode(v)))
+        })
+        .collect()
+}
+
 #[component]
 pub fn Products() -> Element {
     i18n::subscribe();
@@ -23,6 +69,62 @@ pub fn Products() -> Element {
     let mut category_id = use_signal(String::new);
     let mut page = use_signal(|| 1i64);
     let mut sort = use_signal(String::new);
+
+    // Зареждане на филтрите от URL query-то (споделяеми линкове).
+    use_effect(move || {
+        #[cfg(feature = "web")]
+        if let Some(w) = web_sys::window() {
+            if let Ok(search) = w.location().search() {
+                for (key, value) in read_query(&search) {
+                    match key.as_str() {
+                        "q" => name.set(value),
+                        "cat" => category_id.set(value),
+                        "sort" => sort.set(value),
+                        "page" => page.set(value.parse().unwrap_or(1)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    });
+
+    // Обратно — промяната на филтрите обновява URL-то без ново зареждане.
+    {
+        let q = name();
+        let c = category_id();
+        let s = sort();
+        let p = page();
+        use_effect(move || {
+            #[cfg(feature = "web")]
+            if let Some(w) = web_sys::window() {
+                if let Ok(history) = w.history() {
+                    let mut parts: Vec<String> = Vec::new();
+                    if !q.trim().is_empty() {
+                        parts.push(format!("q={}", percent_encode(q.trim())));
+                    }
+                    if !c.trim().is_empty() {
+                        parts.push(format!("cat={}", percent_encode(c.trim())));
+                    }
+                    if !s.trim().is_empty() {
+                        parts.push(format!("sort={}", percent_encode(s.trim())));
+                    }
+                    if p > 1 {
+                        parts.push(format!("page={}", p));
+                    }
+                    let url = if parts.is_empty() {
+                        "/products".to_string()
+                    } else {
+                        format!("/products?{}", parts.join("&"))
+                    };
+                    let _ = history.replace_state_with_url(
+                        &wasm_bindgen::JsValue::NULL,
+                        "",
+                        Some(&url),
+                    );
+                }
+            }
+        });
+    }
 
     // Сигналът се дефинира в самата футура, за да може тя да се рестартира
     // при промяна на който и да е филтър.

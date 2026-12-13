@@ -121,13 +121,13 @@ docker compose logs -f doshop
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | — | Stripe (Checkout + webhook) |
 | `STRIPE_API_BASE` | `https://api.stripe.com` | за тестове със stripe-mock |
 | `PUBLIC_BASE_URL` | `http://127.0.0.1:8091` | success/cancel URL след плащане |
-| `SMTP_HOST` / `SMTP_PORT` / `EMAIL_FROM` | — | Транзакционна поща |
 
-Cloudflare R2 (качване на продуктови снимки) не се настройва чрез средата:
-Account ID, Access Key ID, Secret Access Key, bucket и публичен адрес се
-въвеждат в **Админ → Настройки** и се пазят в таблица `setting` на базата.
-R2 не таксува трафик (egress), затова снимките се сервират директно от
-публичния адрес на bucket-а. Полето Endpoint е по избор (за MinIO).
+Cloudflare R2 (качване на продуктови снимки) и транзакционната поща
+(SMTP за известия) не се настройват чрез средата: стойностите се
+въвеждат в **Админ → Настройки** и се пазят в таблица `setting` на
+базата. R2 не таксува трафик (egress), затова снимките се сервират
+директно от публичния адрес на bucket-а; Endpoint е по избор (за MinIO).
+SMTP картата има бутон за изпращане на тестово писмо.
 
 ## Теми и преводи
 

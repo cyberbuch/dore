@@ -115,6 +115,14 @@ translations! {
         bg: "Качването в R2 не успя. Опитайте отново.",
         en: "Upload to R2 failed. Please try again."
     },
+    "err.smtp_port" => {
+        bg: "Невалиден SMTP порт.",
+        en: "Invalid SMTP port."
+    },
+    "err.smtp_test_failed" => {
+        bg: "Тестовото писмо не беше изпратено. Проверете настройките.",
+        en: "Test email was not sent. Check the settings."
+    },
     "err.r2_not_configured" => {
         bg: "R2 не е конфигуриран — попълнете настройките в Админ → Настройки.",
         en: "R2 is not configured — fill in the settings under Admin → Settings."
@@ -517,6 +525,22 @@ translations! {
     "admin.settings.r2_endpoint" => {
         bg: "Endpoint (по избор — за MinIO)",
         en: "Endpoint (optional — for MinIO)"
+    },
+    "admin.settings.smtp_title" => { bg: "Транзакционна поща (SMTP)", en: "Transactional email (SMTP)" },
+    "admin.settings.smtp_hint" => {
+        bg: "Използва се за известия за поръчки. Хостът по подразбиране е Alibaba Direct Mail (Германия). Без потребител и парола известията се записват само в лога.",
+        en: "Used for order notifications. The default host is Alibaba Direct Mail (Germany). Without user and password notifications are only logged."
+    },
+    "admin.settings.smtp_host" => { bg: "SMTP хост", en: "SMTP host" },
+    "admin.settings.smtp_port" => { bg: "SMTP порт", en: "SMTP port" },
+    "admin.settings.smtp_user" => { bg: "Потребител", en: "User" },
+    "admin.settings.smtp_password" => { bg: "Парола", en: "Password" },
+    "admin.settings.smtp_from" => { bg: "От (имейл)", en: "From (email)" },
+    "admin.settings.smtp_test_to" => { bg: "Тест до имейл", en: "Test to email" },
+    "admin.settings.smtp_test" => { bg: "Изпрати тест", en: "Send test" },
+    "admin.settings.smtp_test_sent" => {
+        bg: "Тестовото писмо е изпратено.",
+        en: "Test email sent."
     },
 
     // Рецензии

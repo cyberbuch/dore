@@ -662,6 +662,82 @@ pub async fn save_r2_settings(
     Ok(settings)
 }
 
+/// Настройки на транзакционната поща (SMTP) — от админ панела,
+/// пазят се в таблица `setting` (не са env конфигурация).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SmtpSettings {
+    pub host: String,
+    pub port: String,
+    pub user: String,
+    pub password: String,
+    pub from: String,
+}
+
+#[cfg(feature = "server")]
+pub async fn load_smtp_settings() -> Result<SmtpSettings, String> {
+    use crate::db::query;
+
+    let rows = query("SELECT key, value FROM setting")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = SmtpSettings::default();
+    for v in rows.iter() {
+        let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+        let val = v.get("value").and_then(|x| x.as_str()).unwrap_or("");
+        match key {
+            "smtp_host" => s.host = val.to_string(),
+            "smtp_port" => s.port = val.to_string(),
+            "smtp_user" => s.user = val.to_string(),
+            "smtp_password" => s.password = val.to_string(),
+            "email_from" => s.from = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(s)
+}
+
+#[server]
+pub async fn get_smtp_settings(token: String) -> Result<SmtpSettings, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    load_smtp_settings().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn save_smtp_settings(
+    token: String,
+    settings: SmtpSettings,
+) -> Result<SmtpSettings, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+
+    crate::server::guard::require_admin(&token).await?;
+
+    let port = settings.port.trim();
+    if !port.is_empty() && port.parse::<u16>().is_err() {
+        return Err(ServerFnError::new("err.smtp_port"));
+    }
+
+    let statements = vec![
+        upsert_setting("smtp_host", &settings.host),
+        upsert_setting("smtp_port", &settings.port),
+        upsert_setting("smtp_user", &settings.user),
+        upsert_setting("smtp_password", &settings.password),
+        upsert_setting("email_from", &settings.from),
+    ];
+    crate::db::transaction_multi(statements)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(settings)
+}
+
+/// Изпраща тестово писмо с запазените SMTP настройки.
+#[server]
+pub async fn smtp_test(token: String, to: String) -> Result<(), ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    crate::server::notifier::smtp_test(&to)
+        .await
+        .map_err(ServerFnError::new)
+}
+
 /// Качва продуктово изображение в Cloudflare R2 и връща публичния URL.
 #[server]
 pub async fn upload_product_image(

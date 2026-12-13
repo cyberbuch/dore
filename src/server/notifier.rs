@@ -3,15 +3,14 @@
 //! Известия по събития на поръчки: outbox опашка + worker с retry.
 //! Email каналът е Alibaba Direct Mail SMTP за региона Германия
 //! (Франкфурт, smtpdm-eu-central-1.aliyuncs.com, порт 465 SSL); без
-//! конфигурация — само лог канал.
+//! конфигурация — само лог канал. Настройките се въвеждат в админ
+//! панела → Настройки и се пазят в таблица `setting`.
 
 use crate::db::query;
 use crate::db_helpers::sq;
 use crate::error::{AppError, Result};
 use crate::models::{NotificationEvent, CHANNEL_EMAIL, CHANNEL_LOG};
 use serde_json::Value;
-use std::env;
-use std::sync::LazyLock;
 
 pub struct SmtpConfig {
     pub host: String,
@@ -21,23 +20,43 @@ pub struct SmtpConfig {
     pub from: String,
 }
 
-static SMTP: LazyLock<SmtpConfig> = LazyLock::new(|| {
-    dotenvy::dotenv().ok();
-    SmtpConfig {
-        host: env::var("SMTP_HOST")
-            .unwrap_or_else(|_| "smtpdm-eu-central-1.aliyuncs.com".to_string()),
-        port: env::var("SMTP_PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(465),
-        user: env::var("SMTP_USER").unwrap_or_default(),
-        password: env::var("SMTP_PASSWORD").unwrap_or_default(),
-        from: env::var("EMAIL_FROM").unwrap_or_else(|_| "no-reply@doshop.local".to_string()),
+impl Default for SmtpConfig {
+    fn default() -> Self {
+        Self {
+            host: "smtpdm-eu-central-1.aliyuncs.com".to_string(),
+            port: 465,
+            user: String::new(),
+            password: String::new(),
+            from: "no-reply@doshop.local".to_string(),
+        }
     }
-});
+}
 
-pub fn smtp_configured() -> bool {
-    !SMTP.user.is_empty() && !SMTP.password.is_empty()
+impl SmtpConfig {
+    pub fn configured(&self) -> bool {
+        !self.user.is_empty() && !self.password.is_empty()
+    }
+}
+
+/// Настройките на SMTP идват от базата (Админ → Настройки), не от env.
+pub async fn load_smtp_config() -> std::result::Result<SmtpConfig, String> {
+    let s = crate::pages::admin_api::load_smtp_settings().await?;
+    let default = SmtpConfig::default();
+    Ok(SmtpConfig {
+        host: if s.host.trim().is_empty() {
+            default.host
+        } else {
+            s.host.trim().to_string()
+        },
+        port: s.port.trim().parse().unwrap_or(default.port),
+        user: s.user.trim().to_string(),
+        password: s.password.trim().to_string(),
+        from: if s.from.trim().is_empty() {
+            default.from
+        } else {
+            s.from.trim().to_string()
+        },
+    })
 }
 
 fn event_from(v: &Value) -> Option<NotificationEvent> {
@@ -100,7 +119,11 @@ pub async fn push_event(
         channels.push(CHANNEL_LOG);
     }
     if email_on {
-        if smtp_configured() {
+        let smtp_ready = load_smtp_config()
+            .await
+            .map(|c| c.configured())
+            .unwrap_or(false);
+        if smtp_ready {
             channels.push(CHANNEL_EMAIL);
         } else if !log_on {
             // Без SMTP падаме към лога, но само ако той не е вече включен —
@@ -170,15 +193,11 @@ pub fn build_email(event_type: &str, payload: &Value) -> (String, String) {
 }
 
 /// Изпраща писмо чрез Alibaba Direct Mail SMTP (SMTPS/465 по подразбиране).
-async fn send_email(to: &str, subject: &str, body: &str) -> Result<()> {
+async fn send_email(config: &SmtpConfig, to: &str, subject: &str, body: &str) -> Result<()> {
     use lettre::transport::smtp::authentication::Credentials;
     use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
-    if !smtp_configured() {
-        return Err(AppError::Auth("err.smtp_not_configured".to_string()));
-    }
-
-    let from: lettre::message::Mailbox = SMTP
+    let from: lettre::message::Mailbox = config
         .from
         .parse()
         .map_err(|_| AppError::Validation("err.smtp_from_invalid".to_string()))?;
@@ -192,11 +211,11 @@ async fn send_email(to: &str, subject: &str, body: &str) -> Result<()> {
         .body(body.to_string())
         .map_err(|_| AppError::Validation("err.smtp_from_invalid".to_string()))?;
 
-    let credentials = Credentials::new(SMTP.user.clone(), SMTP.password.clone());
+    let credentials = Credentials::new(config.user.clone(), config.password.clone());
     let mailer: AsyncSmtpTransport<Tokio1Executor> =
-        AsyncSmtpTransport::<Tokio1Executor>::relay(&SMTP.host)
+        AsyncSmtpTransport::<Tokio1Executor>::relay(&config.host)
             .map_err(|e| AppError::Stripe(format!("smtp transport: {}", e)))?
-            .port(SMTP.port)
+            .port(config.port)
             .credentials(credentials)
             .build();
 
@@ -207,19 +226,45 @@ async fn send_email(to: &str, subject: &str, body: &str) -> Result<()> {
     Ok(())
 }
 
+/// Тестово писмо от админ панела — използва запазените SMTP настройки.
+pub async fn smtp_test(to: &str) -> std::result::Result<(), String> {
+    let config = load_smtp_config().await?;
+    if !config.configured() {
+        return Err("err.smtp_not_configured".to_string());
+    }
+    if to.trim().is_empty() {
+        return Err("err.email_invalid".to_string());
+    }
+    let subject = "DoShop: тестово писмо".to_string();
+    let body = "Това е тестово писмо от DoShop.\n\nАко го получавате, SMTP настройките работят.\n"
+        .to_string();
+    send_email(&config, to.trim(), &subject, &body)
+        .await
+        .map_err(|e| {
+            tracing::warn!("smtp test failed: {}", e);
+            "err.smtp_test_failed".to_string()
+        })
+}
+
 const MAX_ATTEMPTS: i64 = 5;
 
 /// Обработва едно събитие от опашката.
 async fn process_event(ev: &NotificationEvent) -> Result<bool> {
     let payload: Value =
         serde_json::from_str(&ev.payload).unwrap_or(Value::Object(Default::default()));
+    let config = load_smtp_config().await.unwrap_or_default();
 
     let (subject, body) = build_email(&ev.event_type, &payload);
     let outcome: std::result::Result<(), String> = match ev.channel.as_str() {
-        CHANNEL_EMAIL => match send_email(&ev.user_email, &subject, &body).await {
-            Ok(()) => Ok(()),
-            Err(e) => Err(e.to_string()),
-        },
+        CHANNEL_EMAIL => {
+            if !config.configured() {
+                Err("err.smtp_not_configured".to_string())
+            } else {
+                send_email(&config, &ev.user_email, &subject, &body)
+                    .await
+                    .map_err(|e| e.to_string())
+            }
+        }
         CHANNEL_LOG => {
             tracing::info!("notify log {}: {} {}", ev.user_email, subject, body.replace('\n', " "));
             Ok(())

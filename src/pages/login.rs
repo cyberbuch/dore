@@ -184,8 +184,12 @@ pub fn Login() -> Element {
             match login_user(e, p).await {
                 Ok(result) => {
                     loading.set(false);
+                    let is_guest = result.user.role == crate::models::ROLE_GUEST;
                     *crate::auth::SESSION_TOKEN.write() = Some(result.token);
                     *crate::auth::CURRENT_USER.write() = Some(result.user);
+                    if !is_guest {
+                        crate::cart::merge_local_cart().await;
+                    }
                     nav.push("/");
                 }
                 Err(err) => {
@@ -274,8 +278,12 @@ pub fn Register() -> Element {
             match register_user(e, p, name_opt).await {
                 Ok(result) => {
                     loading.set(false);
+                    let is_guest = result.user.role == crate::models::ROLE_GUEST;
                     *crate::auth::SESSION_TOKEN.write() = Some(result.token);
                     *crate::auth::CURRENT_USER.write() = Some(result.user);
+                    if !is_guest {
+                        crate::cart::merge_local_cart().await;
+                    }
                     nav.push("/");
                 }
                 Err(err) => {

@@ -129,11 +129,15 @@ fn App() -> Element {
                         spawn(async move {
                             match pages::login::resume_session(token.clone()).await {
                                 Ok(user) => {
+                                    let is_guest = user.role == models::ROLE_GUEST;
                                     *auth::CURRENT_USER.write() = Some(user);
                                     if let Ok(ids) =
                                         pages::account_api::wishlist_product_ids(token).await
                                     {
                                         *pages::account_api::WISHLIST_IDS.write() = ids;
+                                    }
+                                    if !is_guest {
+                                        cart::load_server_cart().await;
                                     }
                                 }
                                 Err(_) => {

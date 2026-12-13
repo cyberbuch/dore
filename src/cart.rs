@@ -42,8 +42,60 @@ fn persist(items: &[CartItem]) {
 }
 
 fn update(items: Vec<CartItem>) {
+    let server = is_server_cart();
     *CART_ITEMS.write() = items.clone();
     persist(&items);
+    // Регистриран потребител (не guest) — синхронизираме със сървъра.
+    if server {
+        let reqs: Vec<crate::models::OrderLineReq> = items
+            .iter()
+            .map(|i| crate::models::OrderLineReq {
+                product_id: i.product_id.clone(),
+                quantity: i.quantity,
+                variant_id: i.variant_id.clone(),
+            })
+            .collect();
+        let token = crate::auth::sess_token();
+        spawn(async move {
+            let _ = crate::pages::cart_api::cart_sync(token, reqs).await;
+        });
+    }
+}
+
+/// True ако текущият потребител е регистриран (server-side количка).
+pub fn is_server_cart() -> bool {
+    crate::auth::CURRENT_USER
+        .peek()
+        .as_ref()
+        .map(|u| u.role != crate::models::ROLE_GUEST)
+        .unwrap_or(false)
+}
+
+/// Зарежда количката от сървъра (при старт с валидна сесия на регистриран).
+pub async fn load_server_cart() {
+    let token = crate::auth::sess_token();
+    if let Ok(items) = crate::pages::cart_api::cart_get(token).await {
+        *CART_ITEMS.write() = items.clone();
+        persist(&items);
+    }
+}
+
+/// При логин — мерж на localStorage количката в server-side и зареждане.
+pub async fn merge_local_cart() {
+    let local: Vec<crate::models::OrderLineReq> = CART_ITEMS
+        .peek()
+        .iter()
+        .map(|i| crate::models::OrderLineReq {
+            product_id: i.product_id.clone(),
+            quantity: i.quantity,
+            variant_id: i.variant_id.clone(),
+        })
+        .collect();
+    let token = crate::auth::sess_token();
+    if let Ok(items) = crate::pages::cart_api::cart_merge_local(token, local).await {
+        *CART_ITEMS.write() = items.clone();
+        persist(&items);
+    }
 }
 
 pub fn cart_items() -> Vec<CartItem> {

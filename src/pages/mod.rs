@@ -2,6 +2,7 @@ pub mod account_api;
 pub mod admin_api;
 pub mod admin;
 pub mod catalog_api;
+pub mod cart_api;
 pub mod cart_page;
 pub mod checkout;
 pub mod home;

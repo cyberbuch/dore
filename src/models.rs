@@ -110,6 +110,8 @@ pub struct Product {
     pub seo_desc_en: Option<String>,
     pub seo_keywords_bg: Option<String>,
     pub seo_keywords_en: Option<String>,
+    /// Извлечени от етикет/спецификация (AI) — JSON текст.
+    pub label_data: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<Category>,
 }
@@ -135,6 +137,76 @@ fn opt(v: &serde_json::Value, key: &str) -> Option<String> {
         .and_then(|x| x.as_str())
         .map(|s| s.to_string())
         .filter(|s| !s.trim().is_empty())
+}
+
+/// Форматира JSON от AI извличане (етикет/спецификация) като текстов блок.
+pub fn label_as_text(value: &serde_json::Value, lang: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(obj) = value.as_object() {
+        for (key, item) in obj {
+            let label = if lang == "bg" {
+                match key.as_str() {
+                    "product_name" => "Продукт",
+                    "ingredients" => "Съставки",
+                    "allergens" => "Алергени",
+                    "net_weight" => "Нето",
+                    "nutritional_values" => "Хранителна стойност",
+                    "active_ingredients" => "Активни вещества",
+                    "serving_size" => "Доза",
+                    "daily_dose" => "Дневна доза",
+                    "species" => "Вид",
+                    "additives" => "Добавки",
+                    "analytical_constituents" => "Аналитичен състав",
+                    "feeding_guidelines" => "Хранителни указания",
+                    "model" => "Модел",
+                    "brand" => "Марка",
+                    "power" => "Мощност",
+                    "voltage" => "Напрежение",
+                    "weight" => "Тегло",
+                    "dimensions" => "Размери",
+                    "material" => "Материал",
+                    "color" => "Цвят",
+                    "functions" => "Функции",
+                    "warranty" => "Гаранция",
+                    "manufacturer" => "Производител",
+                    "country" => "Държава",
+                    "batch" => "Партида",
+                    "best_before" => "Срок на годност",
+                    "storage_conditions" => "Условия за съхранение",
+                    "usage_instructions" => "Употреба",
+                    "warnings" => "Предупреждения",
+                    "safety_notes" => "Техника на безопасност",
+                    _ => key.as_str(),
+                }
+            } else {
+                key.as_str()
+            };
+            match item {
+                serde_json::Value::Object(inner) => {
+                    let inner_text = inner
+                        .iter()
+                        .map(|(k, v)| format!("{}: {}", k, scalar(v)))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    lines.push(format!("{label}: {inner_text}"));
+                }
+                serde_json::Value::Array(items) => {
+                    let list = items.iter().map(scalar).collect::<Vec<_>>().join(", ");
+                    lines.push(format!("{label}: {list}"));
+                }
+                other => lines.push(format!("{label}: {}", scalar(other))),
+            }
+        }
+    }
+    lines.join("\n")
+}
+
+fn scalar(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Null => String::new(),
+        other => other.to_string(),
+    }
 }
 
 pub fn available_stock(stock_quantity: i64, reserved_quantity: i64) -> i64 {
@@ -204,6 +276,7 @@ impl Product {
             seo_desc_en: opt(v, "seo_desc_en"),
             seo_keywords_bg: opt(v, "seo_keywords_bg"),
             seo_keywords_en: opt(v, "seo_keywords_en"),
+            label_data: opt(v, "label_data"),
             category,
         })
     }

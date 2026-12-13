@@ -118,6 +118,7 @@ pub struct ProductSettings {
     pub seo_desc_en: Option<String>,
     pub seo_keywords_bg: Option<String>,
     pub seo_keywords_en: Option<String>,
+    pub label_data: Option<String>,
 }
 
 #[server]
@@ -146,7 +147,8 @@ pub async fn save_product(
     let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".to_string());
     let extra = format!(
         "name_en = {}, description_en = {}, seo_title_bg = {}, seo_title_en = {}, \
-         seo_desc_bg = {}, seo_desc_en = {}, seo_keywords_bg = {}, seo_keywords_en = {}",
+         seo_desc_bg = {}, seo_desc_en = {}, seo_keywords_bg = {}, seo_keywords_en = {}, \
+         label_data = {}",
         sq_opt(&settings.name_en),
         sq_opt(&settings.description_en),
         sq_opt(&settings.seo_title_bg),
@@ -155,6 +157,7 @@ pub async fn save_product(
         sq_opt(&settings.seo_desc_en),
         sq_opt(&settings.seo_keywords_bg),
         sq_opt(&settings.seo_keywords_en),
+        sq_opt(&settings.label_data),
     );
     let rows = if let Some(pid) = id.filter(|i| !i.is_empty()) {
         query(&format!(
@@ -1947,4 +1950,30 @@ pub async fn ai_translate_product(
         name: translated_name,
         description: translated_desc,
     })
+}
+
+/// Извлича структурирани данни от етикет/спецификация (снимка или PDF).
+#[server]
+pub async fn ai_extract_label(
+    token: String,
+    kind: String,
+    lang: String,
+    file_name: String,
+    content_type: String,
+    data_base64: String,
+) -> Result<String, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_ai_settings().await.map_err(ServerFnError::new)?;
+    crate::ai::extract::extract(
+        &settings,
+        crate::ai::extract::ExtractionRequest {
+            kind,
+            lang,
+            file_name,
+            content_type,
+            data_base64,
+        },
+    )
+    .await
+    .map_err(ServerFnError::new)
 }

@@ -7,6 +7,8 @@
 //!   - LongCat AI:  https://api.longcat.chat/openai/v1, модел LongCat-Flash-Chat
 //! Настройките се пазят в базата (`ai_provider`, `ai_api_key`, `ai_model`).
 
+pub mod extract;
+
 use crate::pages::admin_api::{AiSettings, SeoResult};
 use serde_json::{json, Value};
 

@@ -251,6 +251,22 @@ translations! {
         bg: "Заявката към AI не беше изпълнена. Опитайте отново.",
         en: "The AI request failed. Please retry."
     },
+    "err.ai_document_empty" => {
+        bg: "Файлът е празен.",
+        en: "The file is empty."
+    },
+    "err.ai_document_too_large" => {
+        bg: "Документът е по-голям от 10 MB.",
+        en: "The document is larger than 10 MB."
+    },
+    "err.ai_document_type" => {
+        bg: "Поддържат се снимки (JPG, PNG, WebP) и PDF.",
+        en: "Images (JPG, PNG, WebP) and PDF are supported."
+    },
+    "err.ai_document_data" => {
+        bg: "Файлът не може да бъде прочетен.",
+        en: "The file could not be read."
+    },
     "err.ai_error" => {
         bg: "AI отхвърли заявката — вижте логовете за детайли.",
         en: "The AI provider rejected the request — check the logs for details."
@@ -805,6 +821,17 @@ translations! {
     "admin.products.seo_desc_en" => { bg: "SEO описание (EN)", en: "SEO description (EN)" },
     "admin.products.seo_keywords_bg" => { bg: "Ключови думи (BG)", en: "Keywords (BG)" },
     "admin.products.seo_keywords_en" => { bg: "Ключови думи (EN)", en: "Keywords (EN)" },
+    "admin.products.ai_extract" => { bg: "Извличане от етикет/спецификация (AI)", en: "Extract from label/spec (AI)" },
+    "admin.products.ai_extract_hint" => {
+        bg: "Качете снимка или PDF на етикета — AI извлича съставки, тегло, мощност и др. според типа документ.",
+        en: "Upload a photo or PDF of the label — AI extracts ingredients, weight, power etc. based on the document type."
+    },
+    "admin.products.ai_to_description" => { bg: "Добави към описание", en: "Add to description" },
+    "admin.products.kind_food" => { bg: "Хранителен продукт", en: "Food" },
+    "admin.products.kind_supplement" => { bg: "Хранителна добавка", en: "Supplement" },
+    "admin.products.kind_pet" => { bg: "Котешка/кучешка храна", en: "Pet food" },
+    "admin.products.kind_machine" => { bg: "Машина/инструмент", en: "Machine/tool" },
+    "admin.products.kind_other" => { bg: "Друг", en: "Other" },
     "admin.payments.public_base_url" => {
         bg: "Публичен адрес (VPS/IP) за callback и връщане",
         en: "Public address (VPS/IP) for callback and return"

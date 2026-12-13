@@ -5,7 +5,7 @@ use crate::models::{Category, Product, ROLE_ADMIN};
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
     add_product_stock, admin_list_products, ai_generate_seo, ai_translate_product,
-    delete_product, save_product, upload_product_image, ProductSettings,
+    ai_extract_label, delete_product, save_product, upload_product_image, ProductSettings,
 };
 use crate::pages::catalog_api::list_categories;
 use dioxus::prelude::*;
@@ -51,6 +51,9 @@ pub fn AdminProducts() -> Element {
     let mut f_seo_kw_en = use_signal(String::new);
     let mut ai_busy = use_signal(|| false);
     let mut ai_info = use_signal(String::new);
+    let mut f_label_kind = use_signal(|| "food".to_string());
+    let mut f_label_lang = use_signal(|| "bg".to_string());
+    let mut f_label_json = use_signal(String::new);
 
     let current_page = page();
     let products = use_server_future(move || {
@@ -86,6 +89,7 @@ pub fn AdminProducts() -> Element {
                     f_seo_title_bg.set(String::new()); f_seo_title_en.set(String::new());
                     f_seo_desc_bg.set(String::new()); f_seo_desc_en.set(String::new());
                     f_seo_kw_bg.set(String::new()); f_seo_kw_en.set(String::new());
+                    f_label_json.set(String::new());
                     f_category.set(String::new()); f_active.set(true);
                     editing.set(None); modal_open.set(true);
                 },
@@ -172,6 +176,7 @@ pub fn AdminProducts() -> Element {
                                                             f_seo_desc_en.set(prod.seo_desc_en.clone().unwrap_or_default());
                                                             f_seo_kw_bg.set(prod.seo_keywords_bg.clone().unwrap_or_default());
                                                             f_seo_kw_en.set(prod.seo_keywords_en.clone().unwrap_or_default());
+                                                            f_label_json.set(prod.label_data.clone().unwrap_or_default());
                                                             f_category.set(prod.category_id.clone().unwrap_or_default());
                                                             f_active.set(prod.active);
                                                             editing.set(Some(prod.clone()));
@@ -435,6 +440,99 @@ pub fn AdminProducts() -> Element {
                     p { class: "muted small", "{ai_info()}" }
                 }
             }
+            div { class: "form-group",
+                label { class: "label", {i18n::t("admin.products.ai_extract")} }
+                p { class: "hint", {i18n::t("admin.products.ai_extract_hint")} }
+                div { style: "display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px;",
+                    select {
+                        class: "input",
+                        style: "max-width: 200px;",
+                        value: "{f_label_kind}",
+                        onchange: move |e| f_label_kind.set(e.value()),
+                        option { value: "food", {i18n::t("admin.products.kind_food")} }
+                        option { value: "supplement", {i18n::t("admin.products.kind_supplement")} }
+                        option { value: "pet", {i18n::t("admin.products.kind_pet")} }
+                        option { value: "machine", {i18n::t("admin.products.kind_machine")} }
+                        option { value: "other", {i18n::t("admin.products.kind_other")} }
+                    }
+                    select {
+                        class: "input",
+                        style: "max-width: 120px;",
+                        value: "{f_label_lang}",
+                        onchange: move |e| f_label_lang.set(e.value()),
+                        option { value: "bg", "Български" }
+                        option { value: "en", "English" }
+                    }
+                    input {
+                        r#type: "file",
+                        class: "input",
+                        accept: "image/*,application/pdf",
+                        disabled: ai_busy(),
+                        onchange: move |evt: FormEvent| {
+                            let Some(file) = evt.files().into_iter().next() else { return };
+                            ai_busy.set(true);
+                            ai_info.set(String::new());
+                            spawn(async move {
+                                match file.read_bytes().await {
+                                    Ok(bytes) => {
+                                        use base64::Engine;
+                                        let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+                                        let ctype = file
+                                            .content_type()
+                                            .unwrap_or_else(|| "application/octet-stream".to_string());
+                                        match ai_extract_label(
+                                            crate::auth::sess_token(),
+                                            f_label_kind(),
+                                            f_label_lang(),
+                                            file.name(),
+                                            ctype,
+                                            encoded,
+                                        )
+                                        .await
+                                        {
+                                            Ok(json) => {
+                                                f_label_json.set(json);
+                                                ai_info.set(i18n::t("admin.products.ai_done").to_string());
+                                            }
+                                            Err(e) => ai_info.set(tr(&e.to_string())),
+                                        }
+                                    }
+                                    Err(_) => ai_info.set(i18n::t("err.ai_document_data").to_string()),
+                                }
+                                ai_busy.set(false);
+                            });
+                        },
+                    }
+                }
+                textarea {
+                    class: "input", rows: 6,
+                    value: "{f_label_json}",
+                    oninput: move |e| f_label_json.set(e.value()),
+                }
+                div { style: "display: flex; gap: 8px; margin-top: 8px;",
+                    Button {
+                        text: i18n::t("admin.products.ai_to_description").to_string(),
+                        variant: Some("secondary".to_string()),
+                        onclick: move |_| {
+                            let lang = f_label_lang();
+                            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&f_label_json()) {
+                                let text = crate::models::label_as_text(&value, &lang);
+                                if !text.is_empty() {
+                                    let mut desc = f_desc();
+                                    if !desc.is_empty() {
+                                        desc.push_str("\n\n");
+                                    }
+                                    desc.push_str(&text);
+                                    f_desc.set(desc);
+                                }
+                            }
+                        },
+                    }
+                }
+                if !ai_info().is_empty() {
+                    p { class: "muted small", "{ai_info()}" }
+                }
+            }
             label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
                 input {
                     r#type: "checkbox",
@@ -466,6 +564,7 @@ pub fn AdminProducts() -> Element {
                                 seo_desc_en: opt(f_seo_desc_en()),
                                 seo_keywords_bg: opt(f_seo_kw_bg()),
                                 seo_keywords_en: opt(f_seo_kw_en()),
+                                label_data: opt(f_label_json()),
                             };
                             let result = save_product(
                                 token, eid, f_name(), f_code(), f_desc(),

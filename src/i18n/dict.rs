@@ -99,6 +99,26 @@ translations! {
         bg: "Нещо се обърка. Опитайте отново.",
         en: "Something went wrong. Please try again."
     },
+    "err.image_type" => {
+        bg: "Позволени са JPG, PNG, WebP, AVIF и GIF.",
+        en: "Only JPG, PNG, WebP, AVIF and GIF are allowed."
+    },
+    "err.image_too_large" => {
+        bg: "Изображението е по-голямо от 5 MB.",
+        en: "The image is larger than 5 MB."
+    },
+    "err.image_data" => {
+        bg: "Файлът не може да бъде прочетен.",
+        en: "The file could not be read."
+    },
+    "err.image_upload" => {
+        bg: "Качването в R2 не успя. Опитайте отново.",
+        en: "Upload to R2 failed. Please try again."
+    },
+    "err.r2_not_configured" => {
+        bg: "R2 не е конфигуриран (липсват R2_* променливи на средата).",
+        en: "R2 is not configured (missing R2_* environment variables)."
+    },
 
     // Начална страница
     "home.hero.title" => {
@@ -300,9 +320,15 @@ translations! {
     "admin.products.stock" => { bg: "Наличност", en: "Stock" },
     "admin.products.category" => { bg: "Категория", en: "Category" },
     "admin.products.active" => { bg: "Активен", en: "Active" },
+    "admin.products.images" => { bg: "Изображения", en: "Images" },
     "admin.products.images_hint" => {
-        bg: "Снимки (по един URL на ред)",
-        en: "Images (one URL per line)"
+        bg: "Снимките се качват в Cloudflare R2: JPG, PNG, WebP, AVIF или GIF до 5 MB.",
+        en: "Images are uploaded to Cloudflare R2: JPG, PNG, WebP, AVIF or GIF up to 5 MB."
+    },
+    "admin.products.uploading" => { bg: "Качване…", en: "Uploading…" },
+    "admin.products.remove_image" => {
+        bg: "Премахни изображението",
+        en: "Remove image"
     },
     "admin.products.new_title" => { bg: "Нов продукт", en: "New product" },
     "admin.products.edit_title" => { bg: "Редакция на продукт", en: "Edit product" },

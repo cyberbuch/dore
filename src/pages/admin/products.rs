@@ -4,7 +4,7 @@ use crate::i18n::{self, tr};
 use crate::models::{Category, Product, ROLE_ADMIN};
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    add_product_stock, admin_list_products, delete_product, save_product,
+    add_product_stock, admin_list_products, delete_product, save_product, upload_product_image,
 };
 use crate::pages::catalog_api::list_categories;
 use dioxus::prelude::*;
@@ -35,7 +35,8 @@ pub fn AdminProducts() -> Element {
     let mut f_desc = use_signal(String::new);
     let mut f_price = use_signal(String::new);
     let mut f_stock = use_signal(|| "0".to_string());
-    let mut f_images = use_signal(String::new);
+    let mut f_images = use_signal(Vec::<String>::new);
+    let mut uploading = use_signal(|| false);
     let mut f_category = use_signal(String::new);
     let mut f_active = use_signal(|| true);
 
@@ -68,7 +69,7 @@ pub fn AdminProducts() -> Element {
                 onclick: move |_| {
                     f_name.set(String::new()); f_code.set(String::new());
                     f_desc.set(String::new()); f_price.set(String::new());
-                    f_stock.set("0".into()); f_images.set(String::new());
+                    f_stock.set("0".into()); f_images.set(Vec::new());
                     f_category.set(String::new()); f_active.set(true);
                     editing.set(None); modal_open.set(true);
                 },
@@ -146,7 +147,7 @@ pub fn AdminProducts() -> Element {
                                                             f_desc.set(prod.description.clone());
                                                             f_price.set(format!("{}", prod.price));
                                                             f_stock.set(prod.stock_quantity.to_string());
-                                                            f_images.set(prod.images.join("\n"));
+                                                            f_images.set(prod.images.clone());
                                                             f_category.set(prod.category_id.clone().unwrap_or_default());
                                                             f_active.set(prod.active);
                                                             editing.set(Some(prod.clone()));
@@ -199,12 +200,75 @@ pub fn AdminProducts() -> Element {
                 }
             }
             div { class: "form-group",
-                label { class: "label", {i18n::t("admin.products.images_hint")} }
-                textarea {
-                    class: "input", rows: 3,
-                    placeholder: "https://…\nhttps://…",
-                    value: "{f_images}",
-                    oninput: move |e| f_images.set(e.value()),
+                label { class: "label", {i18n::t("admin.products.images")} }
+                if !f_images().is_empty() {
+                    div { class: "image-chips",
+                        for (idx, url) in f_images().iter().cloned().enumerate() {
+                            div { key: "{url}", class: "image-chip",
+                                img { src: "{url}", alt: "" }
+                                button {
+                                    r#type: "button",
+                                    class: "image-chip-remove",
+                                    title: i18n::t("admin.products.remove_image"),
+                                    onclick: move |_| {
+                                        let mut list = f_images();
+                                        if idx < list.len() {
+                                            list.remove(idx);
+                                            f_images.set(list);
+                                        }
+                                    },
+                                    "×"
+                                }
+                            }
+                        }
+                    }
+                }
+                input {
+                    r#type: "file",
+                    class: "input",
+                    accept: "image/jpeg,image/png,image/webp,image/avif,image/gif",
+                    disabled: uploading(),
+                    onchange: move |evt: FormEvent| {
+                        let Some(file) = evt.files().into_iter().next() else { return };
+                        uploading.set(true);
+                        error.set(None);
+                        spawn(async move {
+                            match file.read_bytes().await {
+                                Ok(bytes) => {
+                                    use base64::Engine;
+                                    let encoded =
+                                        base64::engine::general_purpose::STANDARD.encode(bytes);
+                                    let content_type = file
+                                        .content_type()
+                                        .unwrap_or_else(|| "application/octet-stream".to_string());
+                                    match upload_product_image(
+                                        crate::auth::sess_token(),
+                                        file.name(),
+                                        content_type,
+                                        encoded,
+                                    )
+                                    .await
+                                    {
+                                        Ok(url) => {
+                                            let mut list = f_images();
+                                            list.push(url);
+                                            f_images.set(list);
+                                        }
+                                        Err(e) => error.set(Some(tr(&e.to_string()))),
+                                    }
+                                }
+                                Err(_) => error.set(Some(i18n::t("err.image_data").to_string())),
+                            }
+                            uploading.set(false);
+                        });
+                    },
+                }
+                p { class: "muted image-upload-hint",
+                    if uploading() {
+                        {i18n::t("admin.products.uploading")}
+                    } else {
+                        {i18n::t("admin.products.images_hint")}
+                    }
                 }
             }
             div { class: "form-group",
@@ -230,11 +294,7 @@ pub fn AdminProducts() -> Element {
                     onclick: move |_| {
                         let price_cents = crate::models::to_cents(f_price().trim().replace(',', ".").parse::<f64>().unwrap_or(0.0));
                         let stock = f_stock().trim().parse::<i64>().unwrap_or(0);
-                        let images: Vec<String> = f_images()
-                            .lines()
-                            .map(|l| l.trim().to_string())
-                            .filter(|l| !l.is_empty())
-                            .collect();
+                        let images = f_images();
                         let cat = f_category();
                         let token = crate::auth::sess_token();
                         let eid = editing().as_ref().map(|p| p.id.clone());

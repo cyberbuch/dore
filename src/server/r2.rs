@@ -1,0 +1,274 @@
+//! Качване на продуктови изображения в Cloudflare R2 (S3 API, SigV4).
+//!
+//! Конфигурация само от средата — креденшълите никога не влизат в базата
+//! или в репото:
+//!   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET,
+//!   R2_PUBLIC_BASE_URL (публичен домейн / r2.dev на bucket-а),
+//!   R2_ENDPOINT (по избор — за MinIO/тестове; по подразбиране
+//!   https://<account>.r2.cloudflarestorage.com).
+
+#![cfg(feature = "server")]
+
+use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256};
+
+pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+
+struct R2Config {
+    endpoint: String,
+    authority: String,
+    bucket: String,
+    access_key: String,
+    secret_key: String,
+    public_base: String,
+}
+
+impl R2Config {
+    fn from_env() -> Option<Self> {
+        dotenvy::dotenv().ok();
+        let account = var("R2_ACCOUNT_ID")?;
+        let access_key = var("R2_ACCESS_KEY_ID")?;
+        let secret_key = var("R2_SECRET_ACCESS_KEY")?;
+        let bucket = var("R2_BUCKET")?;
+        let public_base = var("R2_PUBLIC_BASE_URL")?;
+        let endpoint = var("R2_ENDPOINT")
+            .unwrap_or_else(|| format!("https://{}.r2.cloudflarestorage.com", account))
+            .trim_end_matches('/')
+            .to_string();
+        let authority = endpoint
+            .split_once("://")
+            .map(|(_, rest)| rest)
+            .unwrap_or(&endpoint)
+            .to_string();
+        Some(Self {
+            endpoint,
+            authority,
+            bucket,
+            access_key,
+            secret_key,
+            public_base: public_base.trim_end_matches('/').to_string(),
+        })
+    }
+}
+
+fn var(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// Качва изображение и връща публичния му URL. Грешките са ключове err.*.
+pub async fn upload_product_image(
+    file_name: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Result<String, &'static str> {
+    let ext = extension_for(content_type, file_name).ok_or("err.image_type")?;
+    if bytes.is_empty() {
+        return Err("err.image_data");
+    }
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err("err.image_too_large");
+    }
+    let config = R2Config::from_env().ok_or("err.r2_not_configured")?;
+    let key = format!(
+        "products/{}-{}.{}",
+        crate::models::unix_now(),
+        crate::models::random_alnum(8).to_lowercase(),
+        ext
+    );
+    put_object(&config, &key, content_type, bytes).await?;
+    Ok(format!("{}/{}", config.public_base, key))
+}
+
+fn extension_for(content_type: &str, file_name: &str) -> Option<&'static str> {
+    let mime = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    match mime.as_str() {
+        "image/jpeg" | "image/jpg" => Some("jpg"),
+        "image/png" => Some("png"),
+        "image/webp" => Some("webp"),
+        "image/avif" => Some("avif"),
+        "image/gif" => Some("gif"),
+        _ => match file_name
+            .rsplit('.')
+            .next()
+            .map(|e| e.to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("jpg") | Some("jpeg") => Some("jpg"),
+            Some("png") => Some("png"),
+            Some("webp") => Some("webp"),
+            Some("avif") => Some("avif"),
+            Some("gif") => Some("gif"),
+            _ => None,
+        },
+    }
+}
+
+async fn put_object(
+    config: &R2Config,
+    key: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Result<(), &'static str> {
+    let url = format!("{}/{}/{}", config.endpoint, config.bucket, key);
+    let payload_hash = sha256_hex(bytes);
+    let amz_date = amz_date_now();
+    let date = &amz_date[..8];
+    let path = format!("/{}/{}", config.bucket, key);
+
+    let headers = [
+        ("host", config.authority.as_str()),
+        ("x-amz-content-sha256", payload_hash.as_str()),
+        ("x-amz-date", amz_date.as_str()),
+    ];
+    let signed_headers = "host;x-amz-content-sha256;x-amz-date";
+    let canonical = canonical_request("PUT", &path, &headers, signed_headers, &payload_hash);
+    let scope = format!("{}/auto/s3/aws4_request", date);
+    let string_to_sign = format!(
+        "AWS4-HMAC-SHA256\n{}\n{}\n{}",
+        amz_date,
+        scope,
+        sha256_hex(canonical.as_bytes())
+    );
+    let key_bytes = signing_key(&config.secret_key, date, "auto", "s3");
+    let signature = hex::encode(hmac_sha256(&key_bytes, string_to_sign.as_bytes()));
+    let authorization = format!(
+        "AWS4-HMAC-SHA256 Credential={}/{}, SignedHeaders={}, Signature={}",
+        config.access_key, scope, signed_headers, signature
+    );
+
+    let response = reqwest::Client::new()
+        .put(&url)
+        .header("x-amz-date", &amz_date)
+        .header("x-amz-content-sha256", &payload_hash)
+        .header("content-type", content_type)
+        .header("authorization", authorization)
+        .body(bytes.to_vec())
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::warn!("R2 upload failed: {}", e);
+            "err.image_upload"
+        })?;
+
+    let status = response.status();
+    if !status.is_success() {
+        let body: String = response.text().await.unwrap_or_default();
+        tracing::warn!(
+            "R2 upload rejected: {} {}",
+            status,
+            body.chars().take(300).collect::<String>()
+        );
+        return Err("err.image_upload");
+    }
+    Ok(())
+}
+
+fn amz_date_now() -> String {
+    let secs = crate::models::unix_now();
+    let days = secs.div_euclid(86400);
+    let rem = secs.rem_euclid(86400);
+    let (y, m, d) = crate::models::civil_from_days(days);
+    format!(
+        "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
+        y,
+        m,
+        d,
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    hex::encode(Sha256::digest(data))
+}
+
+fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(key).expect("HMAC приема ключ с произволна дължина");
+    mac.update(data);
+    mac.finalize().into_bytes().to_vec()
+}
+
+fn signing_key(secret: &str, date: &str, region: &str, service: &str) -> Vec<u8> {
+    let k_date = hmac_sha256(format!("AWS4{}", secret).as_bytes(), date.as_bytes());
+    let k_region = hmac_sha256(&k_date, region.as_bytes());
+    let k_service = hmac_sha256(&k_region, service.as_bytes());
+    hmac_sha256(&k_service, b"aws4_request")
+}
+
+fn canonical_request(
+    method: &str,
+    uri: &str,
+    headers: &[(&str, &str)],
+    signed: &str,
+    payload_hash: &str,
+) -> String {
+    let mut canonical_headers = String::new();
+    for (name, value) in headers {
+        canonical_headers.push_str(name);
+        canonical_headers.push(':');
+        canonical_headers.push_str(value);
+        canonical_headers.push('\n');
+    }
+    format!(
+        "{}\n{}\n\n{}\n{}\n{}",
+        method, uri, canonical_headers, signed, payload_hash
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sigv4_matches_aws_documented_example() {
+        // AWS SigV4 пример за GET Object (docs: sigv4-create-canonical-request).
+        let payload_hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        let headers = [
+            ("host", "examplebucket.s3.amazonaws.com"),
+            ("range", "bytes=0-9"),
+            ("x-amz-content-sha256", payload_hash),
+            ("x-amz-date", "20130524T000000Z"),
+        ];
+        let signed = "host;range;x-amz-content-sha256;x-amz-date";
+        let canonical = canonical_request("GET", "/test.txt", &headers, signed, payload_hash);
+        let canonical_hash = sha256_hex(canonical.as_bytes());
+        assert_eq!(
+            canonical_hash,
+            "7344ae5b7ee6c3e7e6b0fe0640412a37625d1fbfff95c48bbb2dc43964946972"
+        );
+        let string_to_sign = format!(
+            "AWS4-HMAC-SHA256\n20130524T000000Z\n20130524/us-east-1/s3/aws4_request\n{}",
+            canonical_hash
+        );
+        let key = signing_key(
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "20130524",
+            "us-east-1",
+            "s3",
+        );
+        assert_eq!(
+            hex::encode(hmac_sha256(&key, string_to_sign.as_bytes())),
+            "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"
+        );
+    }
+
+    #[test]
+    fn extension_by_mime_and_name() {
+        assert_eq!(extension_for("image/jpeg", "x.bin"), Some("jpg"));
+        assert_eq!(extension_for("image/png; charset=binary", "x"), Some("png"));
+        assert_eq!(extension_for("application/octet-stream", "photo.JPEG"), Some("jpg"));
+        assert_eq!(extension_for("application/octet-stream", "photo.webp"), Some("webp"));
+        assert_eq!(extension_for("text/plain", "notes.txt"), None);
+        assert_eq!(extension_for("", "noext"), None);
+    }
+}

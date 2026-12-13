@@ -581,3 +581,22 @@ pub async fn admin_dashboard(token: String) -> Result<DashboardStats, ServerFnEr
         recent_orders,
     })
 }
+
+/// Качва продуктово изображение в Cloudflare R2 и връща публичния URL.
+#[server]
+pub async fn upload_product_image(
+    token: String,
+    file_name: String,
+    content_type: String,
+    data_base64: String,
+) -> Result<String, ServerFnError> {
+    use base64::Engine;
+
+    crate::server::guard::require_admin(&token).await?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64.as_bytes())
+        .map_err(|_| ServerFnError::new("err.image_data"))?;
+    crate::server::r2::upload_product_image(&file_name, &content_type, &bytes)
+        .await
+        .map_err(ServerFnError::new)
+}

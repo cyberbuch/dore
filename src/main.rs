@@ -231,7 +231,9 @@ fn main() {
                     "/webhook/stripe",
                     axum::routing::post(crate::server::stripe::webhook),
                 )
-                .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App);
+                .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App)
+                // Снимките пътуват base64 в JSON — вдигаме лимита над 5 MB файл.
+                .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024));
             Ok::<_, anyhow::Error>(router)
         });
     }

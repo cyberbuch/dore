@@ -1,0 +1,140 @@
+use crate::components::common::{Alert, LoadingSpinner};
+use crate::components::catalog::Pagination;
+use crate::i18n::{self, tr};
+use crate::models::ROLE_ADMIN;
+use crate::pages::admin::nav::AdminNav;
+use crate::pages::admin_api::{admin_list_orders, set_order_status};
+use dioxus::prelude::*;
+
+fn status_class(status: &str) -> &'static str {
+    match status {
+        "new" | "pending_payment" => "badge-warning",
+        "paid" | "done" => "badge-success",
+        "in-progress" => "badge-info",
+        _ => "badge-danger",
+    }
+}
+
+#[component]
+pub fn AdminOrders() -> Element {
+    i18n::subscribe();
+    crate::auth::subscribe_user();
+
+    let user = crate::auth::CURRENT_USER.peek().clone();
+    if user.as_ref().map(|u| u.role.as_str()) != Some(ROLE_ADMIN) {
+        return rsx! { div { class: "empty-state", h2 { {i18n::t("err.forbidden")} } } };
+    }
+
+    let mut tick = use_signal(|| 0i32);
+    let mut page = use_signal(|| 1i64);
+    let mut filter = use_signal(String::new);
+    let mut error = use_signal(|| None::<String>);
+
+    let current_page = page();
+    let current_filter = filter();
+    let orders = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let st = current_filter.clone();
+        let _ = tick();
+        async move { admin_list_orders(token, Some(st), current_page, 10).await }
+    })?;
+
+    rsx! {
+        AdminNav {}
+        div { class: "page-head", h1 { {i18n::t("admin.orders.title")} } }
+
+        if let Some(err) = error().as_ref() {
+            Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+        }
+
+        div { class: "toolbar",
+            select {
+                class: "input",
+                style: "max-width: 220px;",
+                value: "{filter}",
+                onchange: move |e| { filter.set(e.value()); page.set(1); },
+                option { value: "", {i18n::t("orders.filter_all")} }
+                option { value: "new", {i18n::t("orders.status.new")} }
+                option { value: "pending_payment", {i18n::t("orders.status.pending_payment")} }
+                option { value: "paid", {i18n::t("orders.status.paid")} }
+                option { value: "in-progress", {i18n::t("orders.status.in_progress")} }
+                option { value: "done", {i18n::t("orders.status.done")} }
+                option { value: "cancelled", {i18n::t("orders.status.cancelled")} }
+                option { value: "payment_failed", {i18n::t("orders.status.payment_failed")} }
+            }
+        }
+
+        match &*orders.read() {
+            None => rsx! { LoadingSpinner {} },
+            Some(Err(e)) => rsx! {
+                Alert { message: tr(&e.to_string()), alert_type: Some("danger".to_string()) }
+            },
+            Some(Ok(list)) => {
+                let total_pages = list.pagination.total_pages;
+                let rows = list.items.clone();
+                rsx! {
+                    div { class: "card table-wrap",
+                        table { class: "table",
+                            thead { tr {
+                                th { {i18n::t("orders.code")} }
+                                th { {i18n::t("orders.date")} }
+                                th { {i18n::t("orders.status")} }
+                                th { {i18n::t("orders.total")} }
+                                th { {i18n::t("admin.orders.change_status")} }
+                                th { "" }
+                            } }
+                            tbody {
+                                for o in rows.iter() {
+                                    tr {
+                                        td { Link { to: "/orders/{o.id}", "{o.code}" } }
+                                        td { class: "muted small",
+                                            "{o.created_at.as_deref().map(|d| &d[..10.min(d.len())]).unwrap_or_default()}"
+                                        }
+                                        td {
+                                            span { class: "badge {status_class(&o.status)}", {i18n::t(o.status_key())} }
+                                        }
+                                        td { "{crate::i18n::money(crate::models::from_cents(o.final_cents))}" }
+                                        td {
+                                            select {
+                                                class: "input",
+                                                style: "max-width: 150px;",
+                                                value: "{o.status}",
+                                                onchange: {
+                                                    let id = o.id.clone();
+                                                    let current = o.status.clone();
+                                                    move |e| {
+                                                        let next = e.value();
+                                                        if next == current { return; }
+                                                        let token = crate::auth::sess_token();
+                                                        let oid = id.clone();
+                                                        spawn(async move {
+                                                            match set_order_status(token, oid, next).await {
+                                                                Ok(_) => { tick += 1; error.set(None); }
+                                                                Err(err) => error.set(Some(tr(&err.to_string()))),
+                                                            }
+                                                        });
+                                                    }
+                                                },
+                                                option { value: "new", {i18n::t("orders.status.new")} }
+                                                option { value: "pending_payment", {i18n::t("orders.status.pending_payment")} }
+                                                option { value: "paid", {i18n::t("orders.status.paid")} }
+                                                option { value: "in-progress", {i18n::t("orders.status.in_progress")} }
+                                                option { value: "done", {i18n::t("orders.status.done")} }
+                                                option { value: "cancelled", {i18n::t("orders.status.cancelled")} }
+                                                option { value: "payment_failed", {i18n::t("orders.status.payment_failed")} }
+                                            }
+                                        }
+                                        td {
+                                            Link { to: "/orders/{o.id}", class: "btn btn-ghost btn-sm", {i18n::t("common.view")} }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Pagination { page: page, total_pages: total_pages }
+                }
+            }
+        }
+    }
+}

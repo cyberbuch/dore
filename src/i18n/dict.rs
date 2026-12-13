@@ -281,6 +281,67 @@ translations! {
     "orders.status.cancelled" => { bg: "Отменена", en: "Cancelled" },
     "orders.status.payment_failed" => { bg: "Провалено плащане", en: "Payment failed" },
 
+    // Админ
+    "admin.nav.title" => { bg: "Админ", en: "Admin" },
+    "admin.nav.products" => { bg: "Продукти", en: "Products" },
+    "admin.nav.categories" => { bg: "Категории", en: "Categories" },
+    "admin.nav.coupons" => { bg: "Купони", en: "Coupons" },
+    "admin.nav.orders" => { bg: "Поръчки", en: "Orders" },
+    "admin.new" => { bg: "Нов", en: "New" },
+    "common.yes" => { bg: "Да", en: "Yes" },
+    "common.no" => { bg: "Не", en: "No" },
+    "admin.products.title" => { bg: "Продукти", en: "Products" },
+    "admin.products.name" => { bg: "Име", en: "Name" },
+    "admin.products.code" => { bg: "Код", en: "Code" },
+    "admin.products.description" => { bg: "Описание", en: "Description" },
+    "admin.products.price" => { bg: "Цена", en: "Price" },
+    "admin.products.price_eur" => { bg: "Цена (€)", en: "Price (€)" },
+    "admin.products.stock" => { bg: "Наличност", en: "Stock" },
+    "admin.products.category" => { bg: "Категория", en: "Category" },
+    "admin.products.active" => { bg: "Активен", en: "Active" },
+    "admin.products.images_hint" => {
+        bg: "Снимки (по един URL на ред)",
+        en: "Images (one URL per line)"
+    },
+    "admin.products.new_title" => { bg: "Нов продукт", en: "New product" },
+    "admin.products.edit_title" => { bg: "Редакция на продукт", en: "Edit product" },
+    "admin.products.delete_title" => { bg: "Изтриване на продукт", en: "Delete product" },
+    "admin.products.delete_text" => {
+        bg: "Продуктът ще бъде изтрит заедно с наличността и резервациите му. Потвърждавате ли?",
+        en: "The product will be deleted with its stock and reservations. Continue?"
+    },
+    "admin.categories.title" => { bg: "Категории", en: "Categories" },
+    "admin.categories.name" => { bg: "Име", en: "Name" },
+    "admin.categories.slug" => { bg: "Слъг", en: "Slug" },
+    "admin.categories.new_title" => { bg: "Нова категория", en: "New category" },
+    "admin.categories.edit_title" => { bg: "Редакция на категория", en: "Edit category" },
+    "admin.categories.delete_title" => { bg: "Изтриване на категория", en: "Delete category" },
+    "admin.categories.delete_text" => {
+        bg: "Продуктите в категорията ще останат без категория. Потвърждавате ли?",
+        en: "Products in this category will become uncategorized. Continue?"
+    },
+    "admin.coupons.title" => { bg: "Купони", en: "Coupons" },
+    "admin.coupons.code" => { bg: "Код", en: "Code" },
+    "admin.coupons.type" => { bg: "Тип", en: "Type" },
+    "admin.coupons.percentage" => { bg: "Процент", en: "Percentage" },
+    "admin.coupons.fixed" => { bg: "Фиксирана сума", en: "Fixed amount" },
+    "admin.coupons.value" => { bg: "Стойност", en: "Value" },
+    "admin.coupons.min_order" => { bg: "Мин. поръчка", en: "Min order" },
+    "admin.coupons.min_eur" => { bg: "Мин. поръчка (€)", en: "Min order (€)" },
+    "admin.coupons.max_usage" => { bg: "Макс. употреби (0 = без лимит)", en: "Max usage (0 = unlimited)" },
+    "admin.coupons.usage" => { bg: "Употреби", en: "Usage" },
+    "admin.coupons.expires" => { bg: "Валиден до", en: "Expires" },
+    "admin.coupons.expires_hint" => { bg: "Валиден до", en: "Valid until" },
+    "admin.coupons.new_title" => { bg: "Нов купон", en: "New coupon" },
+    "admin.coupons.delete_title" => { bg: "Изтриване на купон", en: "Delete coupon" },
+    "admin.coupons.delete_text" => {
+        bg: "Купонът няма повече да може да се ползва. Потвърждавате ли?",
+        en: "This coupon will no longer be usable. Continue?"
+    },
+    "admin.orders.title" => { bg: "Поръчки", en: "Orders" },
+    "admin.orders.change_status" => { bg: "Смяна на статус", en: "Change status" },
+    "err.invalid_status" => { bg: "Невалиден статус на поръчка.", en: "Invalid order status." },
+
     // Рецензии
     "reviews.title" => { bg: "Рецензии", en: "Reviews" },
     "reviews.empty" => { bg: "Все още няма рецензии.", en: "No reviews yet." },

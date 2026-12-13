@@ -22,6 +22,9 @@ pub fn Header() -> Element {
                 nav { class: "nav-links",
                     NavItem { to: "/", label: i18n::t("nav.home") }
                     NavItem { to: "/products", label: i18n::t("nav.catalog") }
+                    if user.as_ref().map(|u| u.role == crate::models::ROLE_ADMIN).unwrap_or(false) {
+                        NavItem { to: "/admin/products", label: i18n::t("admin.nav.title") }
+                    }
                 }
                 div { class: "header-actions",
                     LanguageSwitcher {}

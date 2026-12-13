@@ -1,0 +1,458 @@
+use crate::models::{
+    Category, Coupon, Order, OrdersList, Pagination, Product, ProductList,
+};
+use dioxus::prelude::*;
+use serde_json::Value;
+
+fn product_from(v: &Value) -> Option<Product> {
+    crate::models::Product::from_value(v, None)
+}
+
+fn coupon_from(v: &Value) -> Option<Coupon> {
+    Some(Coupon {
+        id: v.get("id")?.as_str()?.to_string(),
+        code: v.get("code").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        discount_type: v
+            .get("discount_type")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        discount_value: v.get("discount_value").and_then(|x| x.as_f64()).unwrap_or(0.0),
+        min_order_cents: v.get("min_order_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+        max_usage: v.get("max_usage").and_then(|x| x.as_i64()).unwrap_or(0),
+        used_count: v.get("used_count").and_then(|x| x.as_i64()).unwrap_or(0),
+        expires_at: v
+            .get("expires_at")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+    })
+}
+
+// ---------- Продукти ----------
+
+#[server]
+pub async fn admin_list_products(
+    token: String,
+    page: i64,
+    limit: i64,
+) -> Result<ProductList, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+
+    let count_rows = query("SELECT count() FROM product GROUP ALL")
+        .await
+        .map_err(ServerFnError::new)?;
+    let total = count_rows
+        .first()
+        .and_then(|v| v.get("count"))
+        .and_then(|c| c.as_i64())
+        .unwrap_or(0);
+    let limit = limit.clamp(1, 20);
+    let total_pages = ((total as f64) / (limit as f64)).ceil() as i64;
+    let mut page = page.max(1);
+    if total_pages > 0 && page > total_pages {
+        page = total_pages;
+    }
+    let skip = (page - 1) * limit;
+
+    let rows = query(&format!(
+        "SELECT * FROM product ORDER BY created_at DESC LIMIT {} START {}",
+        limit, skip
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+
+    // Категориите се зареждат на веднъж за страницата.
+    let cat_rows = query("SELECT id, name FROM category ORDER BY name ASC")
+        .await
+        .map_err(ServerFnError::new)?;
+    let cats: Vec<(String, String)> = cat_rows
+        .iter()
+        .filter_map(|v| {
+            Some((
+                v.get("id")?.as_str()?.to_string(),
+                v.get("name")?.as_str()?.to_string(),
+            ))
+        })
+        .collect();
+
+    let items = rows
+        .iter()
+        .filter_map(product_from)
+        .map(|mut p| {
+            p.category = p.category_id.as_ref().and_then(|cid| {
+                cats.iter()
+                    .find(|(id, _)| id == cid)
+                    .map(|(_, name)| Category {
+                        id: cid.clone(),
+                        name: name.clone(),
+                        ..Default::default()
+                    })
+            });
+            p
+        })
+        .collect();
+
+    Ok(ProductList {
+        items,
+        pagination: Pagination {
+            page,
+            limit,
+            total,
+            total_pages,
+        },
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+#[server]
+pub async fn save_product(
+    token: String,
+    id: Option<String>,
+    name: String,
+    code: String,
+    description: String,
+    price_cents: i64,
+    stock_quantity: i64,
+    images: Vec<String>,
+    category_id: Option<String>,
+    active: bool,
+) -> Result<Product, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::{sq, sq_opt};
+
+    crate::server::guard::require_admin(&token).await?;
+
+    if name.trim().is_empty() || price_cents <= 0 {
+        return Err(ServerFnError::new("err.validation"));
+    }
+
+    let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".to_string());
+    let rows = if let Some(pid) = id.filter(|i| !i.is_empty()) {
+        query(&format!(
+            "UPDATE product SET name = {}, code = {}, description = {}, price_cents = {}, \
+             stock_quantity = {}, images = {}, category_id = {}, active = {} WHERE id = type::thing({})",
+            sq(name.trim()),
+            sq(code.trim()),
+            sq(description.trim()),
+            price_cents,
+            stock_quantity.max(0),
+            images_json,
+            sq_opt(&category_id),
+            active,
+            sq(&pid)
+        ))
+        .await
+        .map_err(ServerFnError::new)?
+    } else {
+        query(&format!(
+            "CREATE product SET name = {}, code = {}, description = {}, price_cents = {}, \
+             stock_quantity = {}, reserved_quantity = 0, images = {}, category_id = {}, \
+             active = {}, avg_rating = 0, review_count = 0, created_at = time::now()",
+            sq(name.trim()),
+            sq(code.trim()),
+            sq(description.trim()),
+            price_cents,
+            stock_quantity.max(0),
+            images_json,
+            sq_opt(&category_id),
+            active
+        ))
+        .await
+        .map_err(ServerFnError::new)?
+    };
+
+    rows.first()
+        .and_then(product_from)
+        .ok_or_else(|| ServerFnError::new("err.generic"))
+}
+
+#[server]
+pub async fn delete_product(token: String, id: String) -> Result<(), ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    query(&format!("DELETE product WHERE id = type::thing({})", sq(&id)))
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(())
+}
+
+#[server]
+pub async fn add_product_stock(
+    token: String,
+    id: String,
+    quantity: i64,
+) -> Result<Product, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    if quantity <= 0 {
+        return Err(ServerFnError::new("err.validation"));
+    }
+    let rows = query(&format!(
+        "UPDATE product SET stock_quantity = stock_quantity + {} WHERE id = type::thing({})",
+        quantity,
+        sq(&id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    rows.first()
+        .and_then(product_from)
+        .ok_or_else(|| ServerFnError::new("err.generic"))
+}
+
+// ---------- Категории ----------
+
+#[server]
+pub async fn save_category(
+    token: String,
+    id: Option<String>,
+    name: String,
+    slug: String,
+    description: String,
+) -> Result<Category, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    if name.trim().is_empty() || slug.trim().is_empty() {
+        return Err(ServerFnError::new("err.validation"));
+    }
+
+    let rows = if let Some(cid) = id.filter(|i| !i.is_empty()) {
+        query(&format!(
+            "UPDATE category SET name = {}, slug = {}, description = {} WHERE id = type::thing({})",
+            sq(name.trim()),
+            sq(slug.trim()),
+            sq(description.trim()),
+            sq(&cid)
+        ))
+        .await
+        .map_err(ServerFnError::new)?
+    } else {
+        query(&format!(
+            "CREATE category SET name = {}, slug = {}, description = {}",
+            sq(name.trim()),
+            sq(slug.trim()),
+            sq(description.trim())
+        ))
+        .await
+        .map_err(ServerFnError::new)?
+    };
+
+    rows.first()
+        .cloned()
+        .and_then(|v| {
+            Some(Category {
+                id: v.get("id")?.as_str()?.to_string(),
+                name: v.get("name")?.as_str()?.to_string(),
+                slug: v.get("slug")?.as_str()?.to_string(),
+                description: v.get("description")?.as_str()?.to_string(),
+            })
+        })
+        .ok_or_else(|| ServerFnError::new("err.generic"))
+}
+
+#[server]
+pub async fn delete_category(token: String, id: String) -> Result<(), ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    query(&format!("DELETE category WHERE id = type::thing({})", sq(&id)))
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(())
+}
+
+// ---------- Купони ----------
+
+#[server]
+pub async fn admin_list_coupons(token: String) -> Result<Vec<Coupon>, ServerFnError> {
+    use crate::db::query;
+
+    crate::server::guard::require_admin(&token).await?;
+    let rows = query("SELECT * FROM coupon ORDER BY code ASC")
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(rows.iter().filter_map(coupon_from).collect())
+}
+
+#[server]
+pub async fn save_coupon(
+    token: String,
+    id: Option<String>,
+    code: String,
+    discount_type: String,
+    discount_value: f64,
+    min_order_cents: i64,
+    max_usage: i64,
+    expires_at: Option<String>,
+) -> Result<Coupon, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    if code.trim().is_empty() || !(discount_type == "fixed" || discount_type == "percentage") {
+        return Err(ServerFnError::new("err.validation"));
+    }
+
+    let rows = if let Some(cid) = id.filter(|i| !i.is_empty()) {
+        query(&format!(
+            "UPDATE coupon SET code = {}, discount_type = {}, discount_value = {}, \
+             min_order_cents = {}, max_usage = {}, expires_at = {} WHERE id = type::thing({})",
+            sq(code.trim().to_uppercase().as_str()),
+            sq(&discount_type),
+            discount_value,
+            min_order_cents.max(0),
+            max_usage.max(0),
+            match &expires_at {
+                Some(e) if !e.trim().is_empty() => sq(e.trim()),
+                _ => "NONE".to_string(),
+            },
+            sq(&cid)
+        ))
+        .await
+        .map_err(ServerFnError::new)?
+    } else {
+        query(&format!(
+            "CREATE coupon SET code = {}, discount_type = {}, discount_value = {}, \
+             min_order_cents = {}, max_usage = {}, used_count = 0, expires_at = {}",
+            sq(code.trim().to_uppercase().as_str()),
+            sq(&discount_type),
+            discount_value,
+            min_order_cents.max(0),
+            max_usage.max(0),
+            match &expires_at {
+                Some(e) if !e.trim().is_empty() => sq(e.trim()),
+                _ => "NONE".to_string(),
+            }
+        ))
+        .await
+        .map_err(ServerFnError::new)?
+    };
+
+    rows.first()
+        .and_then(coupon_from)
+        .ok_or_else(|| ServerFnError::new("err.generic"))
+}
+
+#[server]
+pub async fn delete_coupon(token: String, id: String) -> Result<(), ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    query(&format!("DELETE coupon WHERE id = type::thing({})", sq(&id)))
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(())
+}
+
+// ---------- Поръчки ----------
+
+#[server]
+pub async fn admin_list_orders(
+    token: String,
+    status: Option<String>,
+    page: i64,
+    limit: i64,
+) -> Result<OrdersList, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+
+    let mut clauses: Vec<String> = Vec::new();
+    if let Some(s) = status.as_deref().filter(|s| !s.trim().is_empty()) {
+        clauses.push(format!("status = {}", sq(s)));
+    }
+    let where_sql = if clauses.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", clauses.join(" AND "))
+    };
+
+    let count_rows = query(&format!("SELECT count() FROM orders {} GROUP ALL", where_sql))
+        .await
+        .map_err(ServerFnError::new)?;
+    let total = count_rows
+        .first()
+        .and_then(|v| v.get("count"))
+        .and_then(|c| c.as_i64())
+        .unwrap_or(0);
+    let limit = limit.clamp(1, 20);
+    let total_pages = ((total as f64) / (limit as f64)).ceil() as i64;
+    let mut page = page.max(1);
+    if total_pages > 0 && page > total_pages {
+        page = total_pages;
+    }
+    let skip = (page - 1) * limit;
+
+    let rows = query(&format!(
+        "SELECT * FROM orders {} ORDER BY created_at DESC LIMIT {} START {}",
+        where_sql, limit, skip
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+
+    Ok(OrdersList {
+        items: rows
+            .iter()
+            .filter_map(crate::pages::order_api::order_from_value)
+            .map(|mut o| {
+                o.lines = Vec::new();
+                o
+            })
+            .collect::<Vec<Order>>(),
+        pagination: Pagination {
+            page,
+            limit,
+            total,
+            total_pages,
+        },
+    })
+}
+
+#[server]
+pub async fn set_order_status(
+    token: String,
+    id: String,
+    status: String,
+) -> Result<Order, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+
+    const ALLOWED: [&str; 7] = [
+        "new",
+        "pending_payment",
+        "paid",
+        "in-progress",
+        "done",
+        "cancelled",
+        "payment_failed",
+    ];
+    if !ALLOWED.contains(&status.as_str()) {
+        return Err(ServerFnError::new("err.invalid_status"));
+    }
+
+    query(&format!(
+        "UPDATE orders SET status = {} WHERE id = type::thing({})",
+        sq(&status),
+        sq(&id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+
+    crate::pages::order_api::load_order(&id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))
+}

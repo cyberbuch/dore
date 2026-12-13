@@ -18,6 +18,10 @@ mod error;
 
 use pages::cart_page::CartPage;
 use pages::checkout::Checkout;
+use pages::admin::categories::AdminCategories;
+use pages::admin::coupons::AdminCoupons;
+use pages::admin::orders::AdminOrders;
+use pages::admin::products::AdminProducts;
 use pages::home::Home;
 use pages::login::{Login, Register};
 use pages::not_found::NotFound;
@@ -49,6 +53,14 @@ pub enum Route {
     OrderDetail { id: String },
     #[route("/profile")]
     Profile {},
+    #[route("/admin/products")]
+    AdminProducts {},
+    #[route("/admin/categories")]
+    AdminCategories {},
+    #[route("/admin/coupons")]
+    AdminCoupons {},
+    #[route("/admin/orders")]
+    AdminOrders {},
     #[end_layout]
     #[route("/login")]
     Login {},

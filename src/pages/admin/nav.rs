@@ -1,0 +1,31 @@
+use crate::i18n;
+use crate::Route;
+use dioxus::prelude::*;
+
+#[component]
+pub fn AdminNav() -> Element {
+    i18n::subscribe();
+    let route = use_route::<Route>();
+    let current = route.to_string();
+
+    rsx! {
+        nav { class: "admin-nav",
+            AdminLink { to: "/admin/products", label: i18n::t("admin.nav.products"), current: current.clone() }
+            AdminLink { to: "/admin/categories", label: i18n::t("admin.nav.categories"), current: current.clone() }
+            AdminLink { to: "/admin/coupons", label: i18n::t("admin.nav.coupons"), current: current.clone() }
+            AdminLink { to: "/admin/orders", label: i18n::t("admin.nav.orders"), current: current.clone() }
+        }
+    }
+}
+
+#[component]
+fn AdminLink(to: &'static str, label: String, current: String) -> Element {
+    let active = current.starts_with(to);
+    rsx! {
+        Link {
+            to,
+            class: if active { "active" } else { "" },
+            "{label}"
+        }
+    }
+}

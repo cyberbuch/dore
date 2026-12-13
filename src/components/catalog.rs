@@ -168,7 +168,8 @@ pub fn ProductCard(product: Product) -> Element {
 
     let available = available_stock(product.stock_quantity, product.reserved_quantity);
     let pid = product.id.clone();
-    let pname = product.name.clone();
+    let locale = crate::i18n::locale();
+    let pname = product.name_for(locale).to_string();
     let pprice = product.price;
     let pimages = product.images.clone();
     let pstock = product.stock_quantity;
@@ -178,7 +179,7 @@ pub fn ProductCard(product: Product) -> Element {
         // заличава навигация към продукта.
         div { class: "product-card",
             Link { to: "/products/{product.id}", class: "product-thumb",
-                ProductImage { images: product.images.clone(), name: product.name.clone() }
+                ProductImage { images: product.images.clone(), name: product.name_for(locale).to_string() }
                 div { class: "product-thumb-badges",
                     StockBadge { stock_quantity: product.stock_quantity, reserved_quantity: product.reserved_quantity }
                 }
@@ -191,7 +192,7 @@ pub fn ProductCard(product: Product) -> Element {
                     Link { to: "/products", class: "product-category", "{category_name}" }
                 }
                 Link { to: "/products/{product.id}", class: "product-name-link",
-                    h3 { class: "product-name", "{product.name}" }
+                    h3 { class: "product-name", "{product.name_for(locale)}" }
                 }
                 div { class: "product-rating",
                     StarRating { rating: product.avg_rating }

@@ -40,26 +40,59 @@ pub fn ProductDetail(id: String) -> Element {
             },
             Some(Ok(Some(p))) => {
                 let images = p.images.clone();
-                let name = p.name.clone();
+                let locale = crate::i18n::locale();
+                let name = p.name_for(locale).to_string();
                 let code = p.code.clone();
-                let description = p.description.clone();
+                let description = p.description_for(locale).to_string();
                 let gallery_main = images
                     .get(selected())
                     .cloned()
                     .or_else(|| images.first().cloned());
                 let thumb_images = images.clone();
                 let category_name = p.category.as_ref().map(|c| c.name.clone()).unwrap_or_default();
+                let seo_title = p.seo_title(locale).unwrap_or(&p.name).to_string();
+                let seo_desc = p
+                    .seo_description(locale)
+                    .map(|s| s.to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| {
+                        let text = description.replace('\n', " ");
+                        if text.chars().count() <= 160 {
+                            text
+                        } else {
+                            text.chars().take(157).collect::<String>() + "…"
+                        }
+                    });
+                let seo_kw = p.seo_keywords(locale).unwrap_or_default().to_string();
+                let page_url = format!("https://doshop.sbs/products/{}", p.id);
 
                 rsx! {
+                    document::Title { "{seo_title} — DoShop" }
+                    document::Meta { name: "description", content: seo_desc.clone() }
+                    if !seo_kw.is_empty() {
+                        document::Meta { name: "keywords", content: seo_kw.clone() }
+                    }
+                    document::Meta { property: "og:type", content: "product" }
+                    document::Meta { property: "og:title", content: seo_title.clone() }
+                    document::Meta { property: "og:description", content: seo_desc.clone() }
+                    document::Meta { property: "og:url", content: page_url.clone() }
+                    if let Some(image) = p.image() {
+                        document::Meta { property: "og:image", content: image.to_string() }
+                    }
+                    document::Meta { property: "og:site_name", content: "DoShop" }
+                    document::Meta { property: "og:locale", content: if locale == crate::i18n::Locale::Bg { "bg_BG".to_string() } else { "en_US".to_string() } }
+                    document::Meta { name: "twitter:card", content: "summary_large_image" }
+                    document::Meta { name: "twitter:title", content: seo_title.clone() }
+                    document::Meta { name: "twitter:description", content: seo_desc.clone() }
                     div { class: "card product-detail",
                         div { class: "product-gallery",
                             div { class: "product-gallery-main",
                                 match gallery_main {
                                     Some(src) => rsx! {
-                                        img { src: "{src}", alt: "{p.name}" }
+                                        img { src: "{src}", alt: "{name}" }
                                     },
                                     None => rsx! {
-                                        ProductImage { images: vec![], name: p.name.clone(), class: "product-thumb-letter-lg" }
+                                        ProductImage { images: vec![], name: name.clone(), class: "product-thumb-letter-lg" }
                                     },
                                 }
                             }
@@ -69,7 +102,7 @@ pub fn ProductDetail(id: String) -> Element {
                                         button {
                                             class: if idx == selected() { "thumb active" } else { "thumb" },
                                             onclick: move |_| selected.set(idx),
-                                            img { src: "{img}", alt: "{p.name}" }
+                                            img { src: "{img}", alt: "{name}" }
                                         }
                                     }
                                 }

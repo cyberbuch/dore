@@ -243,6 +243,18 @@ translations! {
         bg: "Неуспешно удостоверяване с Airwallex — проверете API ключа и client id.",
         en: "Airwallex authentication failed — check the API key and client id."
     },
+    "err.ai_not_configured" => {
+        bg: "AI не е конфигуриран — въведете API ключ в Настройки → AI.",
+        en: "AI is not configured — enter an API key under Settings → AI."
+    },
+    "err.ai_request" => {
+        bg: "Заявката към AI не беше изпълнена. Опитайте отново.",
+        en: "The AI request failed. Please retry."
+    },
+    "err.ai_error" => {
+        bg: "AI отхвърли заявката — вижте логовете за детайли.",
+        en: "The AI provider rejected the request — check the logs for details."
+    },
     "err.airwallex_error" => {
         bg: "Airwallex отхвърли заявката — вижте логовете за детайли.",
         en: "Airwallex rejected the request — check the logs for details."
@@ -766,6 +778,33 @@ translations! {
     "admin.payments.airwallex_title" => { bg: "Airwallex", en: "Airwallex" },
     "admin.payments.project_id" => { bg: "Project ID", en: "Project ID" },
     "admin.payments.project_password" => { bg: "Project password", en: "Project password" },
+    "admin.ai.title" => { bg: "AI — SEO и преводи", en: "AI — SEO and translations" },
+    "admin.ai.hint" => {
+        bg: "Клучовете се пазят в базата. Mistral AI или LongCat AI (OpenAI-съвместим API) генерират SEO заглавие, описание и ключови думи и превеждат продуктите.",
+        en: "Keys are stored in the database. Mistral AI or LongCat AI (OpenAI-compatible API) generate SEO title, description and keywords and translate products."
+    },
+    "admin.ai.provider" => { bg: "Доставчик", en: "Provider" },
+    "admin.ai.api_key" => { bg: "API ключ", en: "API key" },
+    "admin.ai.model" => { bg: "Модел (по избор)", en: "Model (optional)" },
+    "admin.products.ai_translate" => { bg: "Превод (AI)", en: "Translation (AI)" },
+    "admin.products.ai_to_en" => { bg: "Преведи на английски", en: "Translate to English" },
+    "admin.products.ai_to_bg" => { bg: "Преведи на български", en: "Translate to Bulgarian" },
+    "admin.products.ai_seo" => { bg: "SEO (AI)", en: "SEO (AI)" },
+    "admin.products.ai_seo_bg" => { bg: "SEO на български", en: "SEO in Bulgarian" },
+    "admin.products.ai_seo_en" => { bg: "SEO на английски", en: "SEO in English" },
+    "admin.products.ai_need_save" => {
+        bg: "Запазете продукта първо, после използвайте AI.",
+        en: "Save the product first, then use AI."
+    },
+    "admin.products.ai_done" => { bg: "Готово.", en: "Done." },
+    "admin.products.name_bg" => { bg: "Име (български)", en: "Name (Bulgarian)" },
+    "admin.products.name_en" => { bg: "Име (английски)", en: "Name (English)" },
+    "admin.products.seo_title_bg" => { bg: "SEO заглавие (BG)", en: "SEO title (BG)" },
+    "admin.products.seo_title_en" => { bg: "SEO заглавие (EN)", en: "SEO title (EN)" },
+    "admin.products.seo_desc_bg" => { bg: "SEO описание (BG)", en: "SEO description (BG)" },
+    "admin.products.seo_desc_en" => { bg: "SEO описание (EN)", en: "SEO description (EN)" },
+    "admin.products.seo_keywords_bg" => { bg: "Ключови думи (BG)", en: "Keywords (BG)" },
+    "admin.products.seo_keywords_en" => { bg: "Ключови думи (EN)", en: "Keywords (EN)" },
     "admin.payments.public_base_url" => {
         bg: "Публичен адрес (VPS/IP) за callback и връщане",
         en: "Public address (VPS/IP) for callback and return"

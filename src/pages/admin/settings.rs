@@ -3,13 +3,15 @@ use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    boxnow_test, get_airwallex_settings, get_boxnow_settings, get_econt_settings,
+    ai_test, boxnow_test, get_ai_settings, get_airwallex_settings, get_boxnow_settings,
+    get_econt_settings,
     get_oss_settings, get_paysera_settings, get_r2_settings, get_smtp_settings,
-    get_speedy_settings, get_stripe_enabled, plugin_catalog, save_airwallex_settings,
-    save_boxnow_settings, save_econt_settings, save_oss_settings, save_paysera_settings,
-    save_r2_settings, save_smtp_settings, save_speedy_settings, save_stripe_enabled, smtp_test,
-    econt_test, speedy_test, AirwallexSettings, BoxNowSettings, EcontSettings, PayseraSettings,
-    PluginInfo, R2Settings, SmtpSettings, SpeedySettings,
+    get_speedy_settings, get_stripe_enabled, plugin_catalog, save_ai_settings,
+    save_airwallex_settings, save_boxnow_settings, save_econt_settings, save_oss_settings,
+    save_paysera_settings, save_r2_settings, save_smtp_settings, save_speedy_settings,
+    save_stripe_enabled, smtp_test, econt_test, speedy_test, AiSettings, AirwallexSettings,
+    BoxNowSettings, EcontSettings, PayseraSettings, PluginInfo, R2Settings, SmtpSettings,
+    SpeedySettings,
 };
 use crate::pages::order_api::vies_check;
 use crate::pages::invoice_api::{get_shop_settings, save_shop_settings, ShopSettings};
@@ -148,6 +150,15 @@ pub fn AdminSettings() -> Element {
     let mut stripe_saved = use_signal(|| false);
     let mut stripe_busy = use_signal(|| false);
 
+    // AI
+    let mut f_ai_provider = use_signal(|| "mistral".to_string());
+    let mut f_ai_key = use_signal(String::new);
+    let mut f_ai_model = use_signal(String::new);
+    let mut ai_saved = use_signal(|| false);
+    let mut ai_busy = use_signal(|| false);
+    let mut ai_error = use_signal(|| None::<String>);
+    let mut ai_info = use_signal(String::new);
+
     let settings = use_server_future(move || {
         let token = crate::auth::sess_token();
         let _ = tick();
@@ -212,6 +223,12 @@ pub fn AdminSettings() -> Element {
         let token = crate::auth::sess_token();
         let _ = tick();
         async move { get_airwallex_settings(token).await }
+    })?;
+
+    let ai_set = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { get_ai_settings(token).await }
     })?;
 
     // Зареждаме стойностите във формата веднъж при първи отговор.
@@ -356,6 +373,11 @@ pub fn AdminSettings() -> Element {
         f_awx_test.set(s.test_mode);
         f_awx_key.set(s.api_key.clone());
         f_awx_client.set(s.client_id.clone());
+    }
+    if let Some(Ok(s)) = &*ai_set.read() {
+        f_ai_provider.set(if s.provider == "longcat" { "longcat".to_string() } else { "mistral".to_string() });
+        f_ai_key.set(s.api_key.clone());
+        f_ai_model.set(s.model.clone());
     }
 
     rsx! {
@@ -1123,6 +1145,72 @@ pub fn AdminSettings() -> Element {
                                 }
                             });
                         },
+                    }
+                }
+
+                div { class: "card", style: "max-width: 720px; margin-top: 20px;",
+                    h2 { style: "margin-top: 0;", {i18n::t("admin.ai.title")} }
+                    p { class: "hint", {i18n::t("admin.ai.hint")} }
+                    div { class: "form-group",
+                        label { class: "label", {i18n::t("admin.ai.provider")} }
+                        select {
+                            class: "input",
+                            style: "max-width: 260px;",
+                            value: "{f_ai_provider}",
+                            onchange: move |e| f_ai_provider.set(e.value()),
+                            option { value: "mistral", "Mistral AI" }
+                            option { value: "longcat", "LongCat AI" }
+                        }
+                    }
+                    setting_field { label: i18n::t("admin.ai.api_key"), value: f_ai_key }
+                    setting_field { label: i18n::t("admin.ai.model"), value: f_ai_model }
+                    if let Some(err) = ai_error().as_ref() {
+                        Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+                    }
+                    if !ai_info().is_empty() {
+                        Alert { message: ai_info(), alert_type: Some("info".to_string()) }
+                    }
+                    if ai_saved() {
+                        Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+                    }
+                    div { style: "display: flex; gap: 10px;",
+                        Button {
+                            text: if ai_busy() { i18n::t("common.loading") } else { i18n::t("admin.plugins.test") },
+                            variant: Some("secondary".to_string()),
+                            disabled: Some(ai_busy()),
+                            onclick: move |_| {
+                                let token = crate::auth::sess_token();
+                                ai_busy.set(true);
+                                ai_error.set(None);
+                                ai_info.set(String::new());
+                                spawn(async move {
+                                    match ai_test(token).await {
+                                        Ok(answer) => { ai_busy.set(false); ai_info.set(format!("{}: {}", i18n::t("admin.plugins.test_ok"), answer)); }
+                                        Err(e) => { ai_busy.set(false); ai_error.set(Some(tr(&e.to_string()))); }
+                                    }
+                                });
+                            },
+                        }
+                        Button {
+                            text: i18n::t("common.save").to_string(),
+                            onclick: move |_| {
+                                let token = crate::auth::sess_token();
+                                let s = AiSettings {
+                                    provider: f_ai_provider(),
+                                    api_key: f_ai_key().trim().to_string(),
+                                    model: f_ai_model().trim().to_string(),
+                                };
+                                ai_busy.set(true);
+                                ai_error.set(None);
+                                ai_saved.set(false);
+                                spawn(async move {
+                                    match save_ai_settings(token, s).await {
+                                        Ok(_) => { ai_busy.set(false); ai_saved.set(true); }
+                                        Err(e) => { ai_busy.set(false); ai_error.set(Some(tr(&e.to_string()))); }
+                                    }
+                                });
+                            },
+                        }
                     }
                 }
             },

@@ -100,6 +100,16 @@ pub struct Product {
     pub review_count: i64,
     /// ДДС ставка в проценти (по подразбиране 20).
     pub vat_rate: f64,
+    /// Преводи (AI): име и описание на английски; празни = пада на BG.
+    pub name_en: Option<String>,
+    pub description_en: Option<String>,
+    /// SEO полета по език (AI).
+    pub seo_title_bg: Option<String>,
+    pub seo_title_en: Option<String>,
+    pub seo_desc_bg: Option<String>,
+    pub seo_desc_en: Option<String>,
+    pub seo_keywords_bg: Option<String>,
+    pub seo_keywords_en: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<Category>,
 }
@@ -118,6 +128,13 @@ pub struct Pagination {
 pub struct ProductList {
     pub items: Vec<Product>,
     pub pagination: Pagination,
+}
+
+fn opt(v: &serde_json::Value, key: &str) -> Option<String> {
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
+        .filter(|s| !s.trim().is_empty())
 }
 
 pub fn available_stock(stock_quantity: i64, reserved_quantity: i64) -> i64 {
@@ -179,12 +196,67 @@ impl Product {
             avg_rating: v.get("avg_rating").and_then(|x| x.as_f64()).unwrap_or(0.0),
             review_count: v.get("review_count").and_then(|x| x.as_i64()).unwrap_or(0),
             vat_rate: v.get("vat_rate").and_then(|x| x.as_f64()).unwrap_or(20.0),
+            name_en: opt(v, "name_en"),
+            description_en: opt(v, "description_en"),
+            seo_title_bg: opt(v, "seo_title_bg"),
+            seo_title_en: opt(v, "seo_title_en"),
+            seo_desc_bg: opt(v, "seo_desc_bg"),
+            seo_desc_en: opt(v, "seo_desc_en"),
+            seo_keywords_bg: opt(v, "seo_keywords_bg"),
+            seo_keywords_en: opt(v, "seo_keywords_en"),
             category,
         })
     }
 
     pub fn image(&self) -> Option<&str> {
         self.images.first().map(|s| s.as_str())
+    }
+
+    /// Локализирано име/описание според текущия език.
+    pub fn name_for(&self, locale: crate::i18n::Locale) -> &str {
+        if matches!(locale, crate::i18n::Locale::En) {
+            if let Some(en) = self.name_en.as_deref().filter(|s| !s.trim().is_empty()) {
+                return en;
+            }
+        }
+        &self.name
+    }
+
+    pub fn description_for(&self, locale: crate::i18n::Locale) -> &str {
+        if matches!(locale, crate::i18n::Locale::En) {
+            if let Some(en) = self
+                .description_en
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+            {
+                return en;
+            }
+        }
+        &self.description
+    }
+
+    pub fn seo_title(&self, locale: crate::i18n::Locale) -> Option<&str> {
+        let v = match locale {
+            crate::i18n::Locale::Bg => self.seo_title_bg.as_deref(),
+            crate::i18n::Locale::En => self.seo_title_en.as_deref(),
+        };
+        v.filter(|s| !s.trim().is_empty()).or(Some(self.name_for(locale)))
+    }
+
+    pub fn seo_description(&self, locale: crate::i18n::Locale) -> Option<&str> {
+        let v = match locale {
+            crate::i18n::Locale::Bg => self.seo_desc_bg.as_deref(),
+            crate::i18n::Locale::En => self.seo_desc_en.as_deref(),
+        };
+        v.filter(|s| !s.trim().is_empty())
+    }
+
+    pub fn seo_keywords(&self, locale: crate::i18n::Locale) -> Option<&str> {
+        let v = match locale {
+            crate::i18n::Locale::Bg => self.seo_keywords_bg.as_deref(),
+            crate::i18n::Locale::En => self.seo_keywords_en.as_deref(),
+        };
+        v.filter(|s| !s.trim().is_empty())
     }
 }
 

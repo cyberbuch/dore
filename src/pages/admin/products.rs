@@ -4,7 +4,8 @@ use crate::i18n::{self, tr};
 use crate::models::{Category, Product, ROLE_ADMIN};
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    add_product_stock, admin_list_products, delete_product, save_product, upload_product_image,
+    add_product_stock, admin_list_products, ai_generate_seo, ai_translate_product,
+    delete_product, save_product, upload_product_image, ProductSettings,
 };
 use crate::pages::catalog_api::list_categories;
 use dioxus::prelude::*;
@@ -39,6 +40,17 @@ pub fn AdminProducts() -> Element {
     let mut uploading = use_signal(|| false);
     let mut f_category = use_signal(String::new);
     let mut f_active = use_signal(|| true);
+    // AI: превод и SEO
+    let mut f_name_en = use_signal(String::new);
+    let mut f_desc_en = use_signal(String::new);
+    let mut f_seo_title_bg = use_signal(String::new);
+    let mut f_seo_title_en = use_signal(String::new);
+    let mut f_seo_desc_bg = use_signal(String::new);
+    let mut f_seo_desc_en = use_signal(String::new);
+    let mut f_seo_kw_bg = use_signal(String::new);
+    let mut f_seo_kw_en = use_signal(String::new);
+    let mut ai_busy = use_signal(|| false);
+    let mut ai_info = use_signal(String::new);
 
     let current_page = page();
     let products = use_server_future(move || {
@@ -70,6 +82,10 @@ pub fn AdminProducts() -> Element {
                     f_name.set(String::new()); f_code.set(String::new());
                     f_desc.set(String::new()); f_price.set(String::new());
                     f_stock.set("0".into()); f_images.set(Vec::new());
+                    f_name_en.set(String::new()); f_desc_en.set(String::new());
+                    f_seo_title_bg.set(String::new()); f_seo_title_en.set(String::new());
+                    f_seo_desc_bg.set(String::new()); f_seo_desc_en.set(String::new());
+                    f_seo_kw_bg.set(String::new()); f_seo_kw_en.set(String::new());
                     f_category.set(String::new()); f_active.set(true);
                     editing.set(None); modal_open.set(true);
                 },
@@ -148,6 +164,14 @@ pub fn AdminProducts() -> Element {
                                                             f_price.set(format!("{}", prod.price));
                                                             f_stock.set(prod.stock_quantity.to_string());
                                                             f_images.set(prod.images.clone());
+                                                            f_name_en.set(prod.name_en.clone().unwrap_or_default());
+                                                            f_desc_en.set(prod.description_en.clone().unwrap_or_default());
+                                                            f_seo_title_bg.set(prod.seo_title_bg.clone().unwrap_or_default());
+                                                            f_seo_title_en.set(prod.seo_title_en.clone().unwrap_or_default());
+                                                            f_seo_desc_bg.set(prod.seo_desc_bg.clone().unwrap_or_default());
+                                                            f_seo_desc_en.set(prod.seo_desc_en.clone().unwrap_or_default());
+                                                            f_seo_kw_bg.set(prod.seo_keywords_bg.clone().unwrap_or_default());
+                                                            f_seo_kw_en.set(prod.seo_keywords_en.clone().unwrap_or_default());
                                                             f_category.set(prod.category_id.clone().unwrap_or_default());
                                                             f_active.set(prod.active);
                                                             editing.set(Some(prod.clone()));
@@ -279,6 +303,138 @@ pub fn AdminProducts() -> Element {
                     oninput: move |e| f_desc.set(e.value()),
                 }
             }
+            div { class: "form-group",
+                label { class: "label", {i18n::t("admin.products.ai_translate")} }
+                div { class: "form-grid",
+                    admin_field { label: i18n::t("admin.products.name_bg"), value: f_name }
+                    admin_field { label: i18n::t("admin.products.name_en"), value: f_name_en }
+                }
+                textarea {
+                    class: "input", rows: 3, style: "margin-top: 8px;",
+                    value: "{f_desc_en}",
+                    oninput: move |e| f_desc_en.set(e.value()),
+                }
+                div { style: "display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;",
+                    Button {
+                        text: i18n::t("admin.products.ai_to_en").to_string(),
+                        variant: Some("secondary".to_string()),
+                        disabled: Some(ai_busy()),
+                        onclick: move |_| {
+                            let Some(pid) = editing().as_ref().map(|p| p.id.clone()) else {
+                                ai_info.set(i18n::t("admin.products.ai_need_save").to_string());
+                                return;
+                            };
+                            ai_busy.set(true);
+                            ai_info.set(String::new());
+                            let token = crate::auth::sess_token();
+                            spawn(async move {
+                                match ai_translate_product(token, pid, "en".to_string()).await {
+                                    Ok(t) => {
+                                        f_name_en.set(t.name);
+                                        f_desc_en.set(t.description);
+                                        ai_info.set(i18n::t("admin.products.ai_done").to_string());
+                                    }
+                                    Err(e) => ai_info.set(tr(&e.to_string())),
+                                }
+                                ai_busy.set(false);
+                            });
+                        },
+                    }
+                    Button {
+                        text: i18n::t("admin.products.ai_to_bg").to_string(),
+                        variant: Some("secondary".to_string()),
+                        disabled: Some(ai_busy()),
+                        onclick: move |_| {
+                            let Some(pid) = editing().as_ref().map(|p| p.id.clone()) else {
+                                ai_info.set(i18n::t("admin.products.ai_need_save").to_string());
+                                return;
+                            };
+                            ai_busy.set(true);
+                            ai_info.set(String::new());
+                            let token = crate::auth::sess_token();
+                            spawn(async move {
+                                match ai_translate_product(token, pid, "bg".to_string()).await {
+                                    Ok(t) => {
+                                        f_name.set(t.name);
+                                        f_desc.set(t.description);
+                                        ai_info.set(i18n::t("admin.products.ai_done").to_string());
+                                    }
+                                    Err(e) => ai_info.set(tr(&e.to_string())),
+                                }
+                                ai_busy.set(false);
+                            });
+                        },
+                    }
+                }
+            }
+            div { class: "form-group",
+                label { class: "label", {i18n::t("admin.products.ai_seo")} }
+                div { class: "form-grid",
+                    admin_field { label: i18n::t("admin.products.seo_title_bg"), value: f_seo_title_bg }
+                    admin_field { label: i18n::t("admin.products.seo_title_en"), value: f_seo_title_en }
+                    admin_field { label: i18n::t("admin.products.seo_desc_bg"), value: f_seo_desc_bg }
+                    admin_field { label: i18n::t("admin.products.seo_desc_en"), value: f_seo_desc_en }
+                    admin_field { label: i18n::t("admin.products.seo_keywords_bg"), value: f_seo_kw_bg }
+                    admin_field { label: i18n::t("admin.products.seo_keywords_en"), value: f_seo_kw_en }
+                }
+                div { style: "display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;",
+                    Button {
+                        text: i18n::t("admin.products.ai_seo_bg").to_string(),
+                        variant: Some("secondary".to_string()),
+                        disabled: Some(ai_busy()),
+                        onclick: move |_| {
+                            let Some(pid) = editing().as_ref().map(|p| p.id.clone()) else {
+                                ai_info.set(i18n::t("admin.products.ai_need_save").to_string());
+                                return;
+                            };
+                            ai_busy.set(true);
+                            ai_info.set(String::new());
+                            let token = crate::auth::sess_token();
+                            spawn(async move {
+                                match ai_generate_seo(token, pid, "bg".to_string()).await {
+                                    Ok(seo) => {
+                                        f_seo_title_bg.set(seo.title);
+                                        f_seo_desc_bg.set(seo.description);
+                                        f_seo_kw_bg.set(seo.keywords);
+                                        ai_info.set(i18n::t("admin.products.ai_done").to_string());
+                                    }
+                                    Err(e) => ai_info.set(tr(&e.to_string())),
+                                }
+                                ai_busy.set(false);
+                            });
+                        },
+                    }
+                    Button {
+                        text: i18n::t("admin.products.ai_seo_en").to_string(),
+                        variant: Some("secondary".to_string()),
+                        disabled: Some(ai_busy()),
+                        onclick: move |_| {
+                            let Some(pid) = editing().as_ref().map(|p| p.id.clone()) else {
+                                ai_info.set(i18n::t("admin.products.ai_need_save").to_string());
+                                return;
+                            };
+                            ai_busy.set(true);
+                            ai_info.set(String::new());
+                            let token = crate::auth::sess_token();
+                            spawn(async move {
+                                match ai_generate_seo(token, pid, "en".to_string()).await {
+                                    Ok(seo) => {
+                                        f_seo_title_en.set(seo.title);
+                                        f_seo_desc_en.set(seo.description);
+                                        f_seo_kw_en.set(seo.keywords);
+                                        ai_info.set(i18n::t("admin.products.ai_done").to_string());
+                                    }
+                                    Err(e) => ai_info.set(tr(&e.to_string())),
+                                }
+                                ai_busy.set(false);
+                            });
+                        },
+                    }
+                }
+                if !ai_info().is_empty() {
+                    p { class: "muted small", "{ai_info()}" }
+                }
+            }
             label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
                 input {
                     r#type: "checkbox",
@@ -301,11 +457,21 @@ pub fn AdminProducts() -> Element {
                         busy.set(true);
                         error.set(None);
                         spawn(async move {
+                            let settings = ProductSettings {
+                                name_en: opt(f_name_en()),
+                                description_en: opt(f_desc_en()),
+                                seo_title_bg: opt(f_seo_title_bg()),
+                                seo_title_en: opt(f_seo_title_en()),
+                                seo_desc_bg: opt(f_seo_desc_bg()),
+                                seo_desc_en: opt(f_seo_desc_en()),
+                                seo_keywords_bg: opt(f_seo_kw_bg()),
+                                seo_keywords_en: opt(f_seo_kw_en()),
+                            };
                             let result = save_product(
                                 token, eid, f_name(), f_code(), f_desc(),
                                 price_cents, stock, images,
                                 if cat.is_empty() { None } else { Some(cat) },
-                                f_active(),
+                                f_active(), settings,
                             ).await;
                             busy.set(false);
                             match result {
@@ -343,6 +509,15 @@ pub fn AdminProducts() -> Element {
                 on_cancel: move |_| delete_id.set(None),
             }
         }
+    }
+}
+
+fn opt(value: String) -> Option<String> {
+    let trimmed = value.trim().to_string();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
     }
 }
 

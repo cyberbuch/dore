@@ -118,7 +118,7 @@ pub fn Payment(order_id: String) -> Element {
                                     div { class: "summary-line-info",
                                         span { class: "summary-line-name",
                                             "{line.quantity} × "
-                                            {line.product.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| line.product_id.clone())}
+                                            {line.product.as_ref().map(|p| p.name_for(crate::i18n::locale()).to_string()).unwrap_or_else(|| line.product_id.clone())}
                                         }
                                     }
                                     span { class: "summary-line-price",

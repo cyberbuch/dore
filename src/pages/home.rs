@@ -9,6 +9,14 @@ pub fn Home() -> Element {
     let authed = current.is_some();
 
     rsx! {
+        document::Title { "DoShop — онлайн магазин" }
+        document::Meta { name: "description", content: "DoShop — електронен магазин с плащания, доставки, фактури и одиторски файл към НАП." }
+        document::Meta { property: "og:title", content: "DoShop — онлайн магазин" }
+        document::Meta { property: "og:description", content: "Плащания с Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow." }
+        document::Meta { property: "og:type", content: "website" }
+        document::Meta { property: "og:url", content: "https://doshop.sbs/" }
+        document::Meta { property: "og:site_name", content: "DoShop" }
+        document::Meta { name: "twitter:card", content: "summary_large_image" }
         section { class: "hero",
             h1 { {i18n::t("home.hero.title")} }
             p { {i18n::t("home.hero.sub")} }

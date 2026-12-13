@@ -108,6 +108,18 @@ pub async fn admin_list_products(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProductSettings {
+    pub name_en: Option<String>,
+    pub description_en: Option<String>,
+    pub seo_title_bg: Option<String>,
+    pub seo_title_en: Option<String>,
+    pub seo_desc_bg: Option<String>,
+    pub seo_desc_en: Option<String>,
+    pub seo_keywords_bg: Option<String>,
+    pub seo_keywords_en: Option<String>,
+}
+
 #[server]
 pub async fn save_product(
     token: String,
@@ -120,6 +132,7 @@ pub async fn save_product(
     images: Vec<String>,
     category_id: Option<String>,
     active: bool,
+    settings: ProductSettings,
 ) -> Result<Product, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::{sq, sq_opt};
@@ -131,10 +144,23 @@ pub async fn save_product(
     }
 
     let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".to_string());
+    let extra = format!(
+        "name_en = {}, description_en = {}, seo_title_bg = {}, seo_title_en = {}, \
+         seo_desc_bg = {}, seo_desc_en = {}, seo_keywords_bg = {}, seo_keywords_en = {}",
+        sq_opt(&settings.name_en),
+        sq_opt(&settings.description_en),
+        sq_opt(&settings.seo_title_bg),
+        sq_opt(&settings.seo_title_en),
+        sq_opt(&settings.seo_desc_bg),
+        sq_opt(&settings.seo_desc_en),
+        sq_opt(&settings.seo_keywords_bg),
+        sq_opt(&settings.seo_keywords_en),
+    );
     let rows = if let Some(pid) = id.filter(|i| !i.is_empty()) {
         query(&format!(
             "UPDATE product SET name = {}, code = {}, description = {}, price_cents = {}, \
-             stock_quantity = {}, images = {}, category_id = {}, active = {} WHERE id = type::thing({})",
+             stock_quantity = {}, images = {}, category_id = {}, active = {}, {} \
+             WHERE id = type::thing({})",
             sq(name.trim()),
             sq(code.trim()),
             sq(description.trim()),
@@ -143,6 +169,7 @@ pub async fn save_product(
             images_json,
             sq_opt(&category_id),
             active,
+            extra,
             sq(&pid)
         ))
         .await
@@ -151,7 +178,7 @@ pub async fn save_product(
         query(&format!(
             "CREATE product SET name = {}, code = {}, description = {}, price_cents = {}, \
              stock_quantity = {}, reserved_quantity = 0, images = {}, category_id = {}, \
-             active = {}, avg_rating = 0, review_count = 0, created_at = time::now()",
+             active = {}, avg_rating = 0, review_count = 0, {}, created_at = time::now()",
             sq(name.trim()),
             sq(code.trim()),
             sq(description.trim()),
@@ -159,7 +186,8 @@ pub async fn save_product(
             stock_quantity.max(0),
             images_json,
             sq_opt(&category_id),
-            active
+            active,
+            extra
         ))
         .await
         .map_err(ServerFnError::new)?
@@ -1697,4 +1725,226 @@ pub async fn create_payment_session(
 pub async fn get_stripe_enabled(token: String) -> Result<bool, ServerFnError> {
     crate::server::guard::require_admin(&token).await?;
     plugin_enabled("stripe").await.map_err(ServerFnError::new)
+}
+
+// ---------- AI плъгин (SEO и преводи) ----------
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AiSettings {
+    /// mistral | longcat
+    pub provider: String,
+    pub api_key: String,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SeoResult {
+    pub title: String,
+    pub description: String,
+    pub keywords: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Translation {
+    pub name: String,
+    pub description: String,
+}
+
+#[cfg(feature = "server")]
+pub async fn load_ai_settings() -> Result<AiSettings, String> {
+    use crate::db::query;
+    let rows = query("SELECT key, value FROM setting")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = AiSettings {
+        provider: "mistral".to_string(),
+        ..Default::default()
+    };
+    for v in rows.iter() {
+        let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+        let val = v.get("value").and_then(|x| x.as_str()).unwrap_or("");
+        match key {
+            "ai_provider" => {
+                if val == "longcat" {
+                    s.provider = "longcat".to_string()
+                } else if val == "mistral" {
+                    s.provider = "mistral".to_string()
+                }
+            }
+            "ai_api_key" => s.api_key = val.to_string(),
+            "ai_model" => s.model = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(s)
+}
+
+#[server]
+pub async fn get_ai_settings(token: String) -> Result<AiSettings, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    load_ai_settings().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn save_ai_settings(
+    token: String,
+    settings: AiSettings,
+) -> Result<AiSettings, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+    crate::server::guard::require_admin(&token).await?;
+    let provider = if settings.provider.trim() == "longcat" {
+        "longcat"
+    } else {
+        "mistral"
+    };
+    let statements = vec![
+        upsert_setting("ai_provider", provider),
+        upsert_setting("ai_api_key", &settings.api_key),
+        upsert_setting("ai_model", &settings.model),
+    ];
+    crate::db::transaction_multi(statements)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(settings)
+}
+
+#[server]
+pub async fn ai_test(token: String) -> Result<String, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_ai_settings().await.map_err(ServerFnError::new)?;
+    crate::ai::test_key(&settings)
+        .await
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn ai_generate_seo(
+    token: String,
+    product_id: String,
+    lang: String,
+) -> Result<SeoResult, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::{sq, sq_opt};
+
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_ai_settings().await.map_err(ServerFnError::new)?;
+    let rows = query(&format!(
+        "SELECT * FROM product WHERE id = type::thing({}) LIMIT 1",
+        sq(&product_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    let product = rows
+        .first()
+        .and_then(|v| crate::models::Product::from_value(v, None))
+        .ok_or_else(|| ServerFnError::new("err.product_not_found"))?;
+    let locale = if lang == "en" {
+        crate::i18n::Locale::En
+    } else {
+        crate::i18n::Locale::Bg
+    };
+    let category = product
+        .category
+        .as_ref()
+        .map(|c| c.name.clone())
+        .unwrap_or_default();
+    let seo = crate::ai::generate_seo(
+        &settings,
+        if lang == "en" { "EN" } else { "BG" },
+        product.name_for(locale),
+        product.description_for(locale),
+        &category,
+    )
+    .await
+    .map_err(ServerFnError::new)?;
+
+    let mut sets: Vec<String> = Vec::new();
+    let title_key = if lang == "en" { "seo_title_en" } else { "seo_title_bg" };
+    let desc_key = if lang == "en" { "seo_desc_en" } else { "seo_desc_bg" };
+    let kw_key = if lang == "en" { "seo_keywords_en" } else { "seo_keywords_bg" };
+    sets.push(format!("{} = {}", title_key, sq(&seo.title)));
+    sets.push(format!("{} = {}", desc_key, sq(&seo.description)));
+    sets.push(format!("{} = {}", kw_key, sq(&seo.keywords)));
+    query(&format!(
+        "UPDATE product SET {} WHERE id = type::thing({})",
+        sets.join(", "),
+        sq(&product_id)
+    ))
+    .await
+    .map_err(|_| ServerFnError::new("err.generic"))?;
+    Ok(seo)
+}
+
+#[server]
+pub async fn ai_translate_product(
+    token: String,
+    product_id: String,
+    to_lang: String,
+) -> Result<Translation, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_ai_settings().await.map_err(ServerFnError::new)?;
+    let rows = query(&format!(
+        "SELECT * FROM product WHERE id = type::thing({}) LIMIT 1",
+        sq(&product_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    let product = rows
+        .first()
+        .and_then(|v| crate::models::Product::from_value(v, None))
+        .ok_or_else(|| ServerFnError::new("err.product_not_found"))?;
+
+    // Източник е другият език; ако липсва — пада на основния.
+    let (source_name, source_desc) = if to_lang == "en" {
+        (
+            product
+                .name_en
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| product.name.clone()),
+            product
+                .description_en
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| product.description.clone()),
+        )
+    } else {
+        (product.name.clone(), product.description.clone())
+    };
+    let (translated_name, translated_desc) = crate::ai::translate(
+        &settings,
+        if to_lang == "en" { "EN" } else { "BG" },
+        &source_name,
+        &source_desc,
+    )
+    .await
+    .map_err(ServerFnError::new)?;
+
+    let sets = if to_lang == "en" {
+        format!(
+            "name_en = {}, description_en = {}",
+            sq(&translated_name),
+            sq(&translated_desc)
+        )
+    } else {
+        format!(
+            "name = {}, description = {}",
+            sq(&translated_name),
+            sq(&translated_desc)
+        )
+    };
+    query(&format!(
+        "UPDATE product SET {} WHERE id = type::thing({})",
+        sets,
+        sq(&product_id)
+    ))
+    .await
+    .map_err(|_| ServerFnError::new("err.generic"))?;
+    Ok(Translation {
+        name: translated_name,
+        description: translated_desc,
+    })
 }

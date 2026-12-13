@@ -91,7 +91,7 @@ pub fn OrderDetail(id: String) -> Element {
                                         tr {
                                             td {
                                                 if let Some(p) = &line.product {
-                                                    Link { to: format!("/products/{}", p.id), "{p.name}" }
+                                                    Link { to: format!("/products/{}", p.id), "{p.name_for(crate::i18n::locale())}" }
                                                 } else {
                                                     span { class: "muted", "{line.product_id}" }
                                                 }

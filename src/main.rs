@@ -18,6 +18,8 @@ mod db_helpers;
 #[cfg(feature = "server")]
 mod error;
 #[cfg(feature = "server")]
+mod ai;
+#[cfg(feature = "server")]
 mod plugins;
 #[cfg(feature = "server")]
 mod payments;

@@ -326,9 +326,9 @@ fn WishlistCard() -> Element {
                                 for item in items.iter() {
                                     div { class: "wishlist-row",
                                         if let Some(p) = &item.product {
-                                            img { class: "wishlist-thumb", src: p.image().unwrap_or_default(), alt: "{p.name}" }
+                                            img { class: "wishlist-thumb", src: p.image().unwrap_or_default(), alt: "{p.name_for(crate::i18n::locale())}" }
                                             div { class: "wishlist-info",
-                                                Link { to: "/products/{p.id}", class: "wishlist-name", "{p.name}" }
+                                                Link { to: "/products/{p.id}", class: "wishlist-name", "{p.name_for(crate::i18n::locale())}" }
                                                 span { class: "wishlist-price", "{crate::i18n::money(p.price)}" }
                                             }
                                         }

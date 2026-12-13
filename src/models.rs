@@ -141,6 +141,33 @@ pub struct ProductList {
     pub pagination: Pagination,
 }
 
+/// Един фасетен избор: ключ (id на категория / име на вариант), етикет и брой.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct FacetCount {
+    pub key: String,
+    pub label: String,
+    pub count: i64,
+}
+
+/// Фасети на каталога — броеве по категория/вариант и граници на цената.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct CatalogFacets {
+    pub categories: Vec<FacetCount>,
+    pub variants: Vec<FacetCount>,
+    pub price_min_cents: i64,
+    pub price_max_cents: i64,
+}
+
+/// Подсказка при търсене (autosuggest).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct SearchSuggestion {
+    pub name: String,
+    pub code: String,
+}
+
 fn opt(v: &serde_json::Value, key: &str) -> Option<String> {
     v.get(key)
         .and_then(|x| x.as_str())

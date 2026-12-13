@@ -578,6 +578,32 @@ select.input { appearance: auto; }
 .customer-pick button.active { border-color: var(--primary); background: var(--primary-soft, rgba(37, 99, 235, 0.12)); }
 .manual-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .manual-line span { flex: 1; }
+.search-wrap { position: relative; }
+.suggest-box {
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-lg, 0 8px 20px rgba(0, 0, 0, 0.15));
+    overflow: hidden;
+}
+.suggest-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 8px 12px;
+    background: none;
+    border: 0;
+    color: var(--text);
+    cursor: pointer;
+}
+.suggest-item:hover { background: var(--primary-soft); }
+.price-row { display: flex; gap: 8px; }
+.price-row .input { flex: 1; min-width: 0; }
 .product-buy { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
 .product-add { margin-top: 10px; }
 .order-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }

@@ -158,6 +158,18 @@ pub fn order_from_value(v: &Value) -> Option<Order> {
             .get("doc_no")
             .and_then(|x| x.as_str())
             .map(|s| s.to_string()),
+        shipping_carrier: v
+            .get("shipping_carrier")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        shipping_num: v
+            .get("shipping_num")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        shipping_pdf: v
+            .get("shipping_pdf")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
     })
 }
 

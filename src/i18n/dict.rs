@@ -123,6 +123,43 @@ translations! {
         bg: "Тестовото писмо не беше изпратено. Проверете настройките.",
         en: "Test email was not sent. Check the settings."
     },
+    "err.plugin_not_enabled" => {
+        bg: "Плъгинът не е активиран — включете го в Настройки.",
+        en: "The plugin is not enabled — turn it on in Settings."
+    },
+    "err.plugin_not_configured" => {
+        bg: "Плъгинът няма попълнени креденшъли.",
+        en: "The plugin has no credentials."
+    },
+    "err.plugin_incomplete" => {
+        bg: "Попълнете всички задължителни полета на плъгина.",
+        en: "Fill in all required plugin fields."
+    },
+    "err.econt_request" => {
+        bg: "Заявката към Еконт не беше изпълнена. Опитайте отново.",
+        en: "The Econt request failed. Please retry."
+    },
+    "err.econt_auth" => {
+        bg: "Неуспешно удостоверяване с Еконт — проверете потребител и парола.",
+        en: "Econt authentication failed — check username and password."
+    },
+    "err.econt_not_found" => {
+        bg: "Товарителницата не е намерена в Еконт.",
+        en: "Waybill not found in Econt."
+    },
+    "err.econt_not_created" => {
+        bg: "За тази поръчка няма създадена товарителница.",
+        en: "No waybill has been created for this order."
+    },
+    "err.econt_no_address" => {
+        bg: "Поръчката няма адрес за доставка.",
+        en: "The order has no delivery address."
+    },
+    "err.econt_error" => {
+        bg: "Еконт отхвърли заявката — вижте логовете за детайли.",
+        en: "Econt rejected the request — check the logs for details."
+    },
+    "err.order_not_found" => { bg: "Поръчката не е намерена.", en: "Order not found." },
     "err.r2_not_configured" => {
         bg: "R2 не е конфигуриран — попълнете настройките в Админ → Настройки.",
         en: "R2 is not configured — fill in the settings under Admin → Settings."
@@ -542,6 +579,46 @@ translations! {
         bg: "Тестовото писмо е изпратено.",
         en: "Test email sent."
     },
+
+    // Плъгини за куриери
+    "admin.plugins.title" => { bg: "Куриерски плъгини", en: "Courier plugins" },
+    "admin.plugins.hint" => {
+        bg: "Плъгините се активират по желание; настройките се пазят в базата. Еконт използва XML API — товарителница, статус и отказ.",
+        en: "Plugins are activated on demand; settings are stored in the database. Econt uses the XML API — waybill, status and cancel."
+    },
+    "admin.plugins.enable" => { bg: "Активиран", en: "Enabled" },
+    "admin.plugins.username" => { bg: "Потребител в e-Econt", en: "e-Econt username" },
+    "admin.plugins.password" => { bg: "Парола", en: "Password" },
+    "admin.plugins.test_mode" => { bg: "Тестова система (demo.econt.com)", en: "Test system (demo.econt.com)" },
+    "admin.plugins.sender_name" => { bg: "Име на подателя", en: "Sender name" },
+    "admin.plugins.sender_city" => { bg: "Град на подателя", en: "Sender city" },
+    "admin.plugins.sender_post_code" => { bg: "Пощенски код на подателя", en: "Sender post code" },
+    "admin.plugins.sender_address" => { bg: "Адрес на подателя", en: "Sender address" },
+    "admin.plugins.sender_phone" => { bg: "Телефон на подателя", en: "Sender phone" },
+    "admin.plugins.sender_email" => { bg: "Имейл на подателя", en: "Sender email" },
+    "admin.plugins.sender_office_code" => { bg: "Офис на подателя (по избор)", en: "Sender office (optional)" },
+    "admin.plugins.payment_key_word" => {
+        bg: "Клиентски номер на платец (key word, за плащане по договор)",
+        en: "Payer client number (key word, for credit payment)"
+    },
+    "admin.plugins.payment_hint" => {
+        bg: "При плащане по договор името на подателя трябва да съвпада с името на акаунта в e-Econt.",
+        en: "For credit payment the sender name must match the e-Econt account name."
+    },
+    "admin.plugins.default_weight" => { bg: "Тегло по подразбиране (кг)", en: "Default weight (kg)" },
+    "admin.plugins.test" => { bg: "Тест", en: "Test" },
+    "admin.plugins.test_ok" => {
+        bg: "Връзката с Еконт е наред:",
+        en: "Econt connection is OK:"
+    },
+    "admin.plugins.create" => { bg: "Създай товарителница", en: "Create waybill" },
+    "admin.plugins.track" => { bg: "Статус", en: "Status" },
+    "admin.plugins.cancel" => { bg: "Отказ", en: "Cancel" },
+    "admin.plugins.cancel_ok" => {
+        bg: "Заявката за пратка е отказана.",
+        en: "The shipment request was cancelled."
+    },
+    "admin.orders.shipping" => { bg: "Доставка", en: "Shipping" },
 
     // Рецензии
     "reviews.title" => { bg: "Рецензии", en: "Reviews" },

@@ -756,3 +756,268 @@ pub async fn upload_product_image(
         .await
         .map_err(ServerFnError::new)
 }
+
+// ---------- Плъгини за куриери ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PluginInfo {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+}
+
+/// Настройки на плъгина Еконт — се въвеждат в Админ → Настройки и се
+/// пазят в таблица `setting`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EcontSettings {
+    pub enabled: bool,
+    pub test_mode: bool,
+    pub username: String,
+    pub password: String,
+    pub sender_name: String,
+    pub sender_city: String,
+    pub sender_post_code: String,
+    pub sender_address: String,
+    pub sender_phone: String,
+    pub sender_email: String,
+    /// Ако е попълнено, пратките се изпращат от този офис (без адрес).
+    pub sender_office_code: String,
+    /// Клиентски номер на платец (key word) — задължителен при плащане по договор.
+    pub payment_key_word: String,
+    pub default_weight: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EcontShipment {
+    pub loading_num: String,
+    pub pdf_url: String,
+    pub total: String,
+    pub currency: String,
+    pub delivery_date: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct EcontStatus {
+    pub loading_num: String,
+    pub short_status: String,
+    pub status_step: String,
+    pub expected_day: String,
+}
+
+#[cfg(feature = "server")]
+pub async fn plugin_enabled(id: &str) -> Result<bool, String> {
+    use crate::db::query;
+    let rows = query(&format!(
+        "SELECT * FROM setting WHERE `key` = {}",
+        crate::db_helpers::sq(&format!("plugin_{}_enabled", id))
+    ))
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .first()
+        .and_then(|v| v.get("value"))
+        .and_then(|x| x.as_str())
+        .map(|v| v == "1")
+        .unwrap_or(false))
+}
+
+#[cfg(feature = "server")]
+pub async fn load_econt_settings() -> Result<EcontSettings, String> {
+    use crate::db::query;
+    let rows = query("SELECT key, value FROM setting")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = EcontSettings::default();
+    for v in rows.iter() {
+        let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+        let val = v.get("value").and_then(|x| x.as_str()).unwrap_or("");
+        match key {
+            "plugin_econt_enabled" => s.enabled = val == "1",
+            "plugin_econt_test_mode" => s.test_mode = val == "1",
+            "econt_username" => s.username = val.to_string(),
+            "econt_password" => s.password = val.to_string(),
+            "econt_sender_name" => s.sender_name = val.to_string(),
+            "econt_sender_city" => s.sender_city = val.to_string(),
+            "econt_sender_post_code" => s.sender_post_code = val.to_string(),
+            "econt_sender_address" => s.sender_address = val.to_string(),
+            "econt_sender_phone" => s.sender_phone = val.to_string(),
+            "econt_sender_email" => s.sender_email = val.to_string(),
+            "econt_sender_office_code" => s.sender_office_code = val.to_string(),
+            "econt_payment_key_word" => s.payment_key_word = val.to_string(),
+            "econt_default_weight" => s.default_weight = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(s)
+}
+
+#[server]
+pub async fn plugin_catalog(token: String) -> Result<Vec<PluginInfo>, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    crate::plugins::list_plugins()
+        .await
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn get_econt_settings(token: String) -> Result<EcontSettings, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    load_econt_settings().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn save_econt_settings(
+    token: String,
+    settings: EcontSettings,
+) -> Result<EcontSettings, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+
+    crate::server::guard::require_admin(&token).await?;
+
+    if settings.enabled {
+        let office = !settings.sender_office_code.trim().is_empty();
+        let mut required: Vec<&String> = vec![
+            &settings.username,
+            &settings.password,
+            &settings.sender_name,
+            &settings.sender_phone,
+            &settings.sender_email,
+        ];
+        if !office {
+            required.push(&settings.sender_city);
+            required.push(&settings.sender_post_code);
+            required.push(&settings.sender_address);
+        }
+        if required.iter().any(|v| v.trim().is_empty()) {
+            return Err(ServerFnError::new("err.plugin_incomplete"));
+        }
+    }
+
+    let flag = if settings.enabled { "1" } else { "0" };
+    let test_flag = if settings.test_mode { "1" } else { "0" };
+    let weight = if settings.default_weight.trim().is_empty() {
+        "1"
+    } else {
+        settings.default_weight.trim()
+    };
+    let statements = vec![
+        upsert_setting("plugin_econt_enabled", flag),
+        upsert_setting("plugin_econt_test_mode", test_flag),
+        upsert_setting("econt_username", &settings.username),
+        upsert_setting("econt_password", &settings.password),
+        upsert_setting("econt_sender_name", &settings.sender_name),
+        upsert_setting("econt_sender_city", &settings.sender_city),
+        upsert_setting("econt_sender_post_code", &settings.sender_post_code),
+        upsert_setting("econt_sender_address", &settings.sender_address),
+        upsert_setting("econt_sender_phone", &settings.sender_phone),
+        upsert_setting("econt_sender_email", &settings.sender_email),
+        upsert_setting("econt_sender_office_code", &settings.sender_office_code),
+        upsert_setting("econt_payment_key_word", &settings.payment_key_word),
+        upsert_setting("econt_default_weight", weight),
+    ];
+    crate::db::transaction_multi(statements)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(settings)
+}
+
+#[server]
+pub async fn econt_test(token: String) -> Result<String, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_econt_settings()
+        .await
+        .map_err(ServerFnError::new)?;
+    if settings.username.trim().is_empty() || settings.password.trim().is_empty() {
+        return Err(ServerFnError::new("err.plugin_not_configured"));
+    }
+    crate::plugins::econt::test_connection(&settings)
+        .await
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn econt_create_shipment(
+    token: String,
+    order_id: String,
+) -> Result<EcontShipment, ServerFnError> {
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_econt_settings()
+        .await
+        .map_err(ServerFnError::new)?;
+    if !settings.enabled {
+        return Err(ServerFnError::new("err.plugin_not_enabled"));
+    }
+    if settings.username.trim().is_empty() || settings.password.trim().is_empty() {
+        return Err(ServerFnError::new("err.plugin_not_configured"));
+    }
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    let shipment = crate::plugins::econt::create_shipment(&settings, &order)
+        .await
+        .map_err(ServerFnError::new)?;
+    crate::db::query(&format!(
+        "UPDATE orders SET shipping_carrier = 'econt', shipping_num = {}, shipping_pdf = {} \
+         WHERE id = type::thing({})",
+        sq(&shipment.loading_num),
+        sq(&shipment.pdf_url),
+        sq(&order_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(shipment)
+}
+
+#[server]
+pub async fn econt_track(token: String, order_id: String) -> Result<EcontStatus, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_econt_settings()
+        .await
+        .map_err(ServerFnError::new)?;
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    let num = order
+        .shipping_num
+        .clone()
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| ServerFnError::new("err.econt_not_created"))?;
+    crate::plugins::econt::track(&settings, &num)
+        .await
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn econt_cancel_shipment(token: String, order_id: String) -> Result<(), ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_econt_settings()
+        .await
+        .map_err(ServerFnError::new)?;
+    if !settings.enabled {
+        return Err(ServerFnError::new("err.plugin_not_enabled"));
+    }
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    let num = order
+        .shipping_num
+        .clone()
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| ServerFnError::new("err.econt_not_created"))?;
+    crate::plugins::econt::cancel(&settings, &num)
+        .await
+        .map_err(ServerFnError::new)?;
+    crate::db::query(&format!(
+        "UPDATE orders SET shipping_num = NONE, shipping_pdf = NONE, shipping_carrier = NONE \
+         WHERE id = type::thing({})",
+        crate::db_helpers::sq(&order_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(())
+}

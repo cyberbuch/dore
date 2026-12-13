@@ -3,7 +3,10 @@ use crate::components::catalog::Pagination;
 use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
-use crate::pages::admin_api::{admin_list_orders, set_order_status};
+use crate::pages::admin_api::{
+    admin_list_orders, econt_cancel_shipment, econt_create_shipment, econt_track,
+    set_order_status,
+};
 use dioxus::prelude::*;
 
 fn status_class(status: &str) -> &'static str {
@@ -29,6 +32,7 @@ pub fn AdminOrders() -> Element {
     let mut page = use_signal(|| 1i64);
     let mut filter = use_signal(String::new);
     let mut error = use_signal(|| None::<String>);
+    let mut notice = use_signal(|| None::<String>);
 
     let current_page = page();
     let current_filter = filter();
@@ -45,6 +49,9 @@ pub fn AdminOrders() -> Element {
 
         if let Some(err) = error().as_ref() {
             Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+        }
+        if let Some(msg) = notice().as_ref() {
+            Alert { message: msg.clone(), alert_type: Some("info".to_string()) }
         }
 
         div { class: "toolbar",
@@ -81,6 +88,7 @@ pub fn AdminOrders() -> Element {
                                 th { {i18n::t("orders.status")} }
                                 th { {i18n::t("orders.total")} }
                                 th { {i18n::t("admin.orders.change_status")} }
+                                th { {i18n::t("admin.orders.shipping")} }
                                 th { "" }
                             } }
                             tbody {
@@ -122,6 +130,80 @@ pub fn AdminOrders() -> Element {
                                                 option { value: "done", {i18n::t("orders.status.done")} }
                                                 option { value: "cancelled", {i18n::t("orders.status.cancelled")} }
                                                 option { value: "payment_failed", {i18n::t("orders.status.payment_failed")} }
+                                            }
+                                        }
+                                        td {
+                                            if let Some(num) = o.shipping_num.clone().filter(|n| !n.is_empty()) {
+                                                div { style: "display: flex; gap: 6px; align-items: center; flex-wrap: wrap;",
+                                                    span { class: "muted small",
+                                                        "{o.shipping_carrier.as_deref().unwrap_or(\"econt\")}: {num}"
+                                                    }
+                                                    button {
+                                                        class: "btn btn-ghost btn-sm",
+                                                        onclick: {
+                                                            let id = o.id.clone();
+                                                            move |_| {
+                                                                let token = crate::auth::sess_token();
+                                                                let oid = id.clone();
+                                                                spawn(async move {
+                                                                    match econt_track(token, oid).await {
+                                                                        Ok(st) => notice.set(Some(format!(
+                                                                            "{}: {} {}",
+                                                                            st.loading_num, st.short_status, st.status_step
+                                                                        ))),
+                                                                        Err(e) => notice.set(Some(tr(&e.to_string()))),
+                                                                    }
+                                                                });
+                                                            }
+                                                        },
+                                                        {i18n::t("admin.plugins.track")}
+                                                    }
+                                                    button {
+                                                        class: "btn btn-ghost btn-sm",
+                                                        onclick: {
+                                                            let id = o.id.clone();
+                                                            move |_| {
+                                                                let token = crate::auth::sess_token();
+                                                                let oid = id.clone();
+                                                                spawn(async move {
+                                                                    match econt_cancel_shipment(token, oid).await {
+                                                                        Ok(_) => {
+                                                                            notice.set(Some(i18n::t("admin.plugins.cancel_ok").to_string()));
+                                                                            tick += 1;
+                                                                        }
+                                                                        Err(e) => notice.set(Some(tr(&e.to_string()))),
+                                                                    }
+                                                                });
+                                                            }
+                                                        },
+                                                        {i18n::t("admin.plugins.cancel")}
+                                                    }
+                                                }
+                                            } else {
+                                                button {
+                                                    class: "btn btn-secondary btn-sm",
+                                                    onclick: {
+                                                        let id = o.id.clone();
+                                                        move |_| {
+                                                            let token = crate::auth::sess_token();
+                                                            let oid = id.clone();
+                                                            spawn(async move {
+                                                                match econt_create_shipment(token, oid).await {
+                                                                    Ok(s) => {
+                                                                        let mut msg = format!("{} {}", i18n::t("admin.plugins.create"), s.loading_num);
+                                                                        if !s.total.is_empty() {
+                                                                            msg.push_str(&format!(" — {} {}", s.total, s.currency));
+                                                                        }
+                                                                        notice.set(Some(msg));
+                                                                        tick += 1;
+                                                                    }
+                                                                    Err(e) => notice.set(Some(tr(&e.to_string()))),
+                                                                }
+                                                            });
+                                                        }
+                                                    },
+                                                    {i18n::t("admin.plugins.create")}
+                                                }
                                             }
                                         }
                                         td {

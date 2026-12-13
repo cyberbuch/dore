@@ -272,6 +272,10 @@ pub struct Order {
     pub paid_at: Option<String>,
     /// Пореден номер на документа по чл. 52о за доставката (число).
     pub doc_no: Option<String>,
+    /// Куриер (плъгин) и номер на товарителницата, ако е създадена.
+    pub shipping_carrier: Option<String>,
+    pub shipping_num: Option<String>,
+    pub shipping_pdf: Option<String>,
 }
 
 // ---------- Плащания ----------

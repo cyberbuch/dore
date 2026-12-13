@@ -3,7 +3,8 @@ use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    get_r2_settings, get_smtp_settings, save_r2_settings, save_smtp_settings, smtp_test,
+    get_econt_settings, get_r2_settings, get_smtp_settings, plugin_catalog, save_econt_settings,
+    save_r2_settings, save_smtp_settings, smtp_test, econt_test, EcontSettings, PluginInfo,
     R2Settings, SmtpSettings,
 };
 use crate::pages::invoice_api::{get_shop_settings, save_shop_settings, ShopSettings};
@@ -56,6 +57,27 @@ pub fn AdminSettings() -> Element {
     let mut smtp_test_busy = use_signal(|| false);
     let mut smtp_test_ok = use_signal(|| false);
 
+    let mut plugins_loaded = use_signal(|| false);
+    let mut plugin_list = use_signal(Vec::<PluginInfo>::new);
+    let mut f_econt_enabled = use_signal(|| false);
+    let mut f_econt_test_mode = use_signal(|| false);
+    let mut f_econt_username = use_signal(String::new);
+    let mut f_econt_password = use_signal(String::new);
+    let mut f_econt_sender_name = use_signal(String::new);
+    let mut f_econt_sender_city = use_signal(String::new);
+    let mut f_econt_sender_post = use_signal(String::new);
+    let mut f_econt_sender_address = use_signal(String::new);
+    let mut f_econt_sender_phone = use_signal(String::new);
+    let mut f_econt_sender_email = use_signal(String::new);
+    let mut f_econt_sender_office = use_signal(String::new);
+    let mut f_econt_key_word = use_signal(String::new);
+    let mut f_econt_weight = use_signal(|| "1".to_string());
+    let mut econt_busy = use_signal(|| false);
+    let mut econt_error = use_signal(|| None::<String>);
+    let mut econt_saved = use_signal(|| false);
+    let mut econt_test_msg = use_signal(String::new);
+    let mut econt_test_busy = use_signal(|| false);
+
     let settings = use_server_future(move || {
         let token = crate::auth::sess_token();
         let _ = tick();
@@ -72,6 +94,18 @@ pub fn AdminSettings() -> Element {
         let token = crate::auth::sess_token();
         let _ = tick();
         async move { get_smtp_settings(token).await }
+    })?;
+
+    let plugins = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { plugin_catalog(token).await }
+    })?;
+
+    let econt = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { get_econt_settings(token).await }
     })?;
 
     // Зареждаме стойностите във формата веднъж при първи отговор.
@@ -111,6 +145,38 @@ pub fn AdminSettings() -> Element {
                 f_smtp_test_to.set(u.email.clone());
             }
             smtp_loaded.set(true);
+        }
+    }
+
+    if !plugins_loaded() {
+        if let Some(Ok(list)) = &*plugins.read() {
+            plugin_list.set(list.clone());
+        }
+        if let Some(Ok(s)) = &*econt.read() {
+            f_econt_enabled.set(s.enabled);
+            f_econt_test_mode.set(s.test_mode);
+            f_econt_username.set(s.username.clone());
+            f_econt_password.set(s.password.clone());
+            f_econt_sender_name.set(s.sender_name.clone());
+            f_econt_sender_city.set(s.sender_city.clone());
+            f_econt_sender_post.set(s.sender_post_code.clone());
+            f_econt_sender_address.set(s.sender_address.clone());
+            f_econt_sender_phone.set(s.sender_phone.clone());
+            f_econt_sender_email.set(s.sender_email.clone());
+            f_econt_sender_office.set(s.sender_office_code.clone());
+            f_econt_key_word.set(s.payment_key_word.clone());
+            f_econt_weight.set(if s.default_weight.trim().is_empty() {
+                "1".to_string()
+            } else {
+                s.default_weight.clone()
+            });
+            if f_econt_sender_name().trim().is_empty() {
+                f_econt_sender_name.set(f_name());
+            }
+            if f_econt_sender_address().trim().is_empty() {
+                f_econt_sender_address.set(f_address());
+            }
+            plugins_loaded.set(true);
         }
     }
 
@@ -336,6 +402,121 @@ pub fn AdminSettings() -> Element {
                                 }
                             }
                         },
+                    }
+                }
+
+                for p in plugin_list().iter() {
+                    div { key: "{p.id}", class: "card", style: "max-width: 720px; margin-top: 20px;",
+                        h2 { style: "margin-top: 0;", "{p.name}" }
+                        p { class: "hint", style: "margin-bottom: 14px;", {i18n::t("admin.plugins.hint")} }
+
+                        label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
+                            input {
+                                r#type: "checkbox",
+                                checked: f_econt_enabled(),
+                                onchange: move |e| f_econt_enabled.set(e.checked()),
+                            }
+                            {i18n::t("admin.plugins.enable")}
+                        }
+
+                        if p.id == "econt" {
+                            setting_field { label: i18n::t("admin.plugins.username"), value: f_econt_username }
+                            div { class: "form-group",
+                                label { class: "label", {i18n::t("admin.plugins.password")} }
+                                input {
+                                    r#type: "password",
+                                    class: "input",
+                                    value: "{f_econt_password}",
+                                    oninput: move |e| f_econt_password.set(e.value()),
+                                }
+                            }
+                            label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: f_econt_test_mode(),
+                                    onchange: move |e| f_econt_test_mode.set(e.checked()),
+                                }
+                                {i18n::t("admin.plugins.test_mode")}
+                            }
+                            setting_field { label: i18n::t("admin.plugins.sender_name"), value: f_econt_sender_name }
+                            setting_field { label: i18n::t("admin.plugins.sender_city"), value: f_econt_sender_city }
+                            setting_field { label: i18n::t("admin.plugins.sender_post_code"), value: f_econt_sender_post }
+                            setting_field { label: i18n::t("admin.plugins.sender_address"), value: f_econt_sender_address }
+                            setting_field { label: i18n::t("admin.plugins.sender_phone"), value: f_econt_sender_phone }
+                            setting_field { label: i18n::t("admin.plugins.sender_email"), value: f_econt_sender_email }
+                            setting_field { label: i18n::t("admin.plugins.sender_office_code"), value: f_econt_sender_office }
+                            setting_field { label: i18n::t("admin.plugins.payment_key_word"), value: f_econt_key_word }
+                            p { class: "muted", style: "font-size: 0.8rem; margin: 0 0 10px;", {i18n::t("admin.plugins.payment_hint")} }
+                            setting_field { label: i18n::t("admin.plugins.default_weight"), value: f_econt_weight }
+                        }
+
+                        if let Some(err) = econt_error().as_ref() {
+                            Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+                        }
+                        if !econt_test_msg().is_empty() {
+                            Alert { message: econt_test_msg(), alert_type: Some("info".to_string()) }
+                        }
+                        if econt_saved() {
+                            Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+                        }
+
+                        div { style: "display: flex; gap: 10px; flex-wrap: wrap;",
+                            Button {
+                                text: if econt_test_busy() { i18n::t("common.loading") } else { i18n::t("admin.plugins.test") },
+                                disabled: Some(econt_test_busy()),
+                                variant: Some("secondary".to_string()),
+                                onclick: move |_| {
+                                    let token = crate::auth::sess_token();
+                                    econt_test_busy.set(true);
+                                    econt_error.set(None);
+                                    econt_test_msg.set(String::new());
+                                    spawn(async move {
+                                        match econt_test(token).await {
+                                            Ok(name) => {
+                                                econt_test_busy.set(false);
+                                                econt_test_msg.set(format!("{} {}", i18n::t("admin.plugins.test_ok"), name));
+                                            }
+                                            Err(e) => {
+                                                econt_test_busy.set(false);
+                                                econt_error.set(Some(tr(&e.to_string())));
+                                            }
+                                        }
+                                    });
+                                },
+                            }
+                            Button {
+                                text: if econt_busy() { i18n::t("common.loading") } else { i18n::t("common.save") },
+                                disabled: Some(econt_busy()),
+                                onclick: move |_| {
+                                    let token = crate::auth::sess_token();
+                                    let s = EcontSettings {
+                                        enabled: f_econt_enabled(),
+                                        test_mode: f_econt_test_mode(),
+                                        username: f_econt_username().trim().to_string(),
+                                        password: f_econt_password().trim().to_string(),
+                                        sender_name: f_econt_sender_name().trim().to_string(),
+                                        sender_city: f_econt_sender_city().trim().to_string(),
+                                        sender_post_code: f_econt_sender_post().trim().to_string(),
+                                        sender_address: f_econt_sender_address().trim().to_string(),
+                                        sender_phone: f_econt_sender_phone().trim().to_string(),
+                                        sender_email: f_econt_sender_email().trim().to_string(),
+                                        sender_office_code: f_econt_sender_office().trim().to_string(),
+                                        payment_key_word: f_econt_key_word().trim().to_string(),
+                                        default_weight: f_econt_weight().trim().to_string(),
+                                    };
+                                    econt_busy.set(true);
+                                    econt_error.set(None);
+                                    econt_saved.set(false);
+                                    econt_test_msg.set(String::new());
+                                    spawn(async move {
+                                        match save_econt_settings(token, s).await {
+                                            Ok(_) => { econt_busy.set(false); econt_saved.set(true); }
+                                            Err(e) => { econt_busy.set(false); econt_error.set(Some(tr(&e.to_string()))); }
+                                        }
+                                    });
+                                },
+                            }
+                        }
                     }
                 }
             },

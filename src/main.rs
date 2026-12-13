@@ -17,6 +17,8 @@ mod db;
 mod db_helpers;
 #[cfg(feature = "server")]
 mod error;
+#[cfg(feature = "server")]
+mod plugins;
 
 use pages::cart_page::CartPage;
 use pages::checkout::Checkout;

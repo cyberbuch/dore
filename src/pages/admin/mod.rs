@@ -1,6 +1,7 @@
 pub mod categories;
 pub mod dashboard;
 pub mod coupons;
+pub mod customers;
 pub mod nap;
 pub mod nav;
 pub mod orders;

@@ -2085,3 +2085,173 @@ pub async fn ai_extract_label(
     .await
     .map_err(ServerFnError::new)
 }
+
+// ---------- Клиенти (админ) ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct CustomerRow {
+    pub id: String,
+    pub email: String,
+    pub name: Option<String>,
+    pub role: String,
+    pub is_active: bool,
+    pub must_change_password: bool,
+    pub orders_count: i64,
+    pub spent_cents: i64,
+    pub last_order_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct CustomersList {
+    pub items: Vec<CustomerRow>,
+    pub pagination: crate::models::Pagination,
+}
+
+/// Списък клиенти с агрегирана история на поръчките (платени/изпълнени).
+#[server]
+pub async fn admin_list_customers(
+    token: String,
+    search: Option<String>,
+    page: i64,
+    limit: i64,
+) -> Result<CustomersList, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+
+    let mut clauses: Vec<String> = Vec::new();
+    if let Some(s) = search.as_deref().filter(|s| !s.trim().is_empty()) {
+        let q = sq(&s.trim().to_lowercase());
+        clauses.push(format!(
+            "(string::lowercase(email) CONTAINS {} OR string::lowercase(name) CONTAINS {})",
+            q, q
+        ));
+    }
+    let where_sql = if clauses.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", clauses.join(" AND "))
+    };
+
+    let count_rows = query(&format!("SELECT count() FROM user {} GROUP ALL", where_sql))
+        .await
+        .map_err(ServerFnError::new)?;
+    let total = count_rows
+        .first()
+        .and_then(|v| v.get("count"))
+        .and_then(|c| c.as_i64())
+        .unwrap_or(0);
+    let limit = limit.clamp(1, 50);
+    let total_pages = ((total as f64) / (limit as f64)).ceil() as i64;
+    let mut page = page.max(1);
+    if total_pages > 0 && page > total_pages {
+        page = total_pages;
+    }
+    let skip = (page - 1) * limit;
+
+    let rows = query(&format!(
+        "SELECT id, email, name, role, is_active, must_change_password FROM user {} ORDER BY email ASC LIMIT {} START {}",
+        where_sql, limit, skip
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+
+    // Агрегация на поръчките per потребител (без отменените).
+    let agg = query(
+        "SELECT user_id, count() AS c, math::sum(final_cents) AS s, math::max(created_at) AS last \
+         FROM orders WHERE status != 'cancelled' GROUP BY user_id",
+    )
+    .await
+    .map_err(ServerFnError::new)?;
+    let mut stats: std::collections::HashMap<String, (i64, i64, Option<String>)> =
+        std::collections::HashMap::new();
+    for v in agg.iter() {
+        let uid = v
+            .get("user_id")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        let c = v.get("c").and_then(|x| x.as_i64()).unwrap_or(0);
+        let s = v.get("s").and_then(|x| x.as_i64()).unwrap_or(0);
+        let last = v
+            .get("last")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string());
+        stats.insert(crate::models::record_key(&uid).to_string(), (c, s, last));
+    }
+
+    let items = rows
+        .iter()
+        .filter_map(|v| {
+            let id = v.get("id")?.as_str()?.to_string();
+            let (c, s, last) = stats
+                .get(crate::models::record_key(&id))
+                .cloned()
+                .unwrap_or((0, 0, None));
+            Some(CustomerRow {
+                id,
+                email: v.get("email").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                name: v
+                    .get("name")
+                    .and_then(|x| x.as_str())
+                    .map(|s| s.to_string()),
+                role: v.get("role").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                is_active: v.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true),
+                must_change_password: v
+                    .get("must_change_password")
+                    .and_then(|x| x.as_bool())
+                    .unwrap_or(false),
+                orders_count: c,
+                spent_cents: s,
+                last_order_at: last,
+            })
+        })
+        .collect();
+
+    Ok(CustomersList {
+        items,
+        pagination: crate::models::Pagination {
+            page,
+            limit,
+            total,
+            total_pages,
+        },
+    })
+}
+
+/// Блокиране/активиране на клиент. Не може да се променя собствения акаунт
+/// (да не се заключи админът); при блокиране сесиите му се отнемат.
+#[server]
+pub async fn admin_set_user_active(
+    token: String,
+    user_id: String,
+    active: bool,
+) -> Result<(), ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let admin = crate::server::guard::require_admin(&token).await?;
+    let admin_id = admin.id.clone().unwrap_or_default();
+    if crate::models::record_key(&user_id) == crate::models::record_key(&admin_id) {
+        return Err(ServerFnError::new("err.cannot_modify_self"));
+    }
+    query(&format!(
+        "UPDATE user SET is_active = {} WHERE id = type::thing({})",
+        active,
+        sq(&user_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    if !active {
+        query(&format!(
+            "UPDATE session SET revoked = true WHERE user_id = type::thing({})",
+            sq(&user_id)
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+    }
+    Ok(())
+}

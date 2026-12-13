@@ -28,6 +28,7 @@ use pages::cart_page::CartPage;
 use pages::checkout::Checkout;
 use pages::admin::categories::AdminCategories;
 use pages::admin::coupons::AdminCoupons;
+use pages::admin::customers::AdminCustomers;
 use pages::admin::dashboard::AdminDashboard;
 use pages::admin::orders::AdminOrders;
 use pages::admin::products::AdminProducts;
@@ -83,6 +84,8 @@ pub enum Route {
     AdminCategories {},
     #[route("/admin/coupons")]
     AdminCoupons {},
+    #[route("/admin/customers")]
+    AdminCustomers {},
     #[route("/admin/orders")]
     AdminOrders {},
     #[route("/admin/settings")]

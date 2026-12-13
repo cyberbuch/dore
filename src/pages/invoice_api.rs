@@ -80,15 +80,17 @@ pub async fn get_shop_settings(token: String) -> Result<ShopSettings, ServerFnEr
         .map_err(ServerFnError::new)
 }
 
+/// Следващ пореден номер от общата серия документи по чл. 52о
+/// (фактури и други документи за доставка — обща номерация).
 #[cfg(feature = "server")]
-async fn next_invoice_number() -> Result<String, String> {
+async fn next_doc_number() -> Result<String, String> {
     use crate::db::query;
 
     let year = crate::models::now_iso_utc()
         .chars()
         .take(4)
         .collect::<String>();
-    let key = format!("invoice_{}", year);
+    let key = format!("doc_{}", year);
 
     // Атомарно увеличение: създава записа при първа употреба.
     let updated = query(&format!(
@@ -103,6 +105,40 @@ async fn next_invoice_number() -> Result<String, String> {
         .and_then(|x| x.as_i64())
         .unwrap_or(1);
     Ok(format!("{}{:06}", year, value))
+}
+
+/// Гарантира документален номер на поръчката (doc_no). Издава се веднъж —
+/// при доставка/плащане; фактурата после го ползва като свой номер.
+#[cfg(feature = "server")]
+pub async fn ensure_doc_no(order_id: &str) -> Result<String, String> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let rows = query(&format!(
+        "SELECT doc_no FROM ONLY type::thing({})",
+        sq(order_id)
+    ))
+    .await
+    .map_err(|e| e.to_string())?;
+    let existing = rows
+        .first()
+        .and_then(|v| v.get("doc_no"))
+        .and_then(|x| x.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    if let Some(no) = existing {
+        return Ok(no);
+    }
+
+    let number = next_doc_number().await?;
+    query(&format!(
+        "UPDATE orders SET doc_no = {} WHERE id = type::thing({}) AND (doc_no = NONE OR doc_no = '')",
+        sq(&number),
+        sq(order_id)
+    ))
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(number)
 }
 
 /// Издава фактура за поръчка, ако няма такава. Връща None за физически
@@ -197,7 +233,8 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
     let total_vat: i64 = lines.iter().map(|l| l.vat_cents).sum();
     let total_gross: i64 = lines.iter().map(|l| l.gross_cents).sum();
 
-    let number = next_invoice_number().await?;
+    // Номерът на фактурата е документалният номер на доставката (чл. 52о).
+    let number = ensure_doc_no(&order.id).await?;
     let addr = order.address.clone().unwrap_or_default();
     let buyer_address = format!(
         "{}, {} {}, {}",

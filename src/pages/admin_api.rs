@@ -457,6 +457,13 @@ pub async fn set_order_status(
     .await
     .map_err(ServerFnError::new)?;
 
+    // Доставката получава документален номер (чл. 52о).
+    if status == "paid" || status == "done" {
+        if let Err(e) = crate::pages::invoice_api::ensure_doc_no(&id).await {
+            tracing::warn!("doc_no assignment failed for {}: {}", id, e);
+        }
+    }
+
     crate::pages::order_api::load_order(&id)
         .await
         .map_err(ServerFnError::new)?

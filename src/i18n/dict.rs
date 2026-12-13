@@ -402,6 +402,20 @@ translations! {
 
     // Настройки на магазина (админ)
     "admin.nav.settings" => { bg: "Настройки", en: "Settings" },
+    "admin.nav.nap" => { bg: "НАП файл", en: "NAP file" },
+    "nap.title" => {
+        bg: "НАП одиторски файл (Наредба Н-18)",
+        en: "NAP audit file (Ordinance N-18)"
+    },
+    "nap.hint" => {
+        bg: "Стандартизираният одиторски файл за поръчки с доставки през месеца се подава към НАП от 1-во до 15-то число на следващия месец.",
+        en: "The standardized audit file for orders delivered in the month is submitted to the NAP from the 1st to the 15th of the following month."
+    },
+    "nap.year" => { bg: "Година", en: "Year" },
+    "nap.month" => { bg: "Месец", en: "Month" },
+    "nap.generate" => { bg: "Генерирай", en: "Generate" },
+    "nap.download" => { bg: "Изтегли XML", en: "Download XML" },
+    "nap.orders_found" => { bg: "Включени поръчки", en: "Orders included" },
     "admin.settings.title" => { bg: "Настройки на магазина", en: "Shop settings" },
     "admin.settings.hint" => {
         bg: "Данните на продавача се ползват във фактурите и НАП файловете.",

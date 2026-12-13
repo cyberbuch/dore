@@ -270,6 +270,12 @@ async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result
 
     transaction_multi(statements).await?;
 
+    // Документален номер по чл. 52о за всяка доставка; фактурата (ако има)
+    // го ползва като свой номер.
+    if let Err(e) = crate::pages::invoice_api::ensure_doc_no(order_id).await {
+        tracing::warn!("doc_no assignment failed for {}: {}", order_id, e);
+    }
+
     // Юридическо лице с платена поръчка дължи фактура — издаваме я
     // автоматично при плащането.
     match crate::pages::invoice_api::issue_invoice_for_order(order_id).await {

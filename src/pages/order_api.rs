@@ -154,6 +154,10 @@ pub fn order_from_value(v: &Value) -> Option<Order> {
             .get("paid_at")
             .and_then(|x| x.as_str())
             .map(|s| s.to_string()),
+        doc_no: v
+            .get("doc_no")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
     })
 }
 

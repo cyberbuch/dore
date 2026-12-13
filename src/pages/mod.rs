@@ -8,6 +8,8 @@ pub mod home;
 pub mod invoice_api;
 pub mod invoice_preview;
 pub mod login;
+pub mod nap_api;
+pub mod nap_xml;
 pub mod not_found;
 pub mod order_api;
 pub mod order_detail;

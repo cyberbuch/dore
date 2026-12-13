@@ -7,6 +7,7 @@ mod i18n;
 mod models;
 mod pages;
 mod server;
+mod download;
 mod theme;
 mod validate;
 
@@ -23,6 +24,7 @@ use pages::admin::categories::AdminCategories;
 use pages::admin::coupons::AdminCoupons;
 use pages::admin::orders::AdminOrders;
 use pages::admin::products::AdminProducts;
+use pages::admin::nap::AdminNap;
 use pages::admin::settings::AdminSettings;
 use pages::home::Home;
 use pages::invoice_preview::InvoicePreview;
@@ -68,6 +70,8 @@ pub enum Route {
     AdminOrders {},
     #[route("/admin/settings")]
     AdminSettings {},
+    #[route("/admin/nap")]
+    AdminNap {},
     #[end_layout]
     #[route("/login")]
     Login {},

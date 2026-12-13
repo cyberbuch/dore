@@ -676,3 +676,19 @@ select.input { appearance: auto; }
     .site-header, .site-footer, .toolbar, .page-head { display: none !important; }
     .doc-sheet { border: none; box-shadow: none; max-width: none; }
 }
+
+/* ---------- НАП одиторски файл ---------- */
+.nap-preview {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    max-height: 480px;
+    overflow: auto;
+    direction: ltr;
+    text-align: left;
+    white-space: pre;
+}

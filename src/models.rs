@@ -248,6 +248,8 @@ pub struct Order {
     pub created_at: Option<String>,
     /// Момент на плащане — източник за датата на данъчното събитие.
     pub paid_at: Option<String>,
+    /// Пореден номер на документа по чл. 52о за доставката (число).
+    pub doc_no: Option<String>,
 }
 
 // ---------- Плащания ----------

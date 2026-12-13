@@ -10,6 +10,7 @@ surrealdb_data/
 # Config / secrets
 .env
 config.yaml
+secret/
 
 # Оригиналният GoShop — само референс на локалната машина, не е част от новия проект
 /goshop/

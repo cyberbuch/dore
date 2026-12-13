@@ -2,6 +2,7 @@ use crate::models::{
     Category, Coupon, Order, OrdersList, Pagination, Product, ProductList,
 };
 use dioxus::prelude::*;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 fn product_from(v: &Value) -> Option<Product> {
@@ -476,4 +477,107 @@ pub async fn set_order_status(
         .await
         .map_err(ServerFnError::new)?
         .ok_or_else(|| ServerFnError::new("err.order_not_found"))
+}
+
+// ---------- Контролен панел ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DashboardStats {
+    pub orders_total: i64,
+    pub orders_today: i64,
+    pub orders_pending: i64,
+    /// Приходи от платени/изпълнени поръчки, в стотинки.
+    pub revenue_cents: i64,
+    pub products_count: i64,
+    pub low_stock: Vec<Product>,
+    pub recent_orders: Vec<Order>,
+}
+
+/// Агрегирани показатели за таблото на администратора.
+#[server]
+pub async fn admin_dashboard(token: String) -> Result<DashboardStats, ServerFnError> {
+    use crate::db::query;
+
+    crate::server::guard::require_admin(&token).await?;
+
+    let count = |sql: String| async move {
+        query(&sql)
+            .await
+            .map_err(ServerFnError::new)
+            .map(|rows| {
+                rows.first()
+                    .and_then(|v| v.get("count"))
+                    .and_then(|c| c.as_i64())
+                    .unwrap_or(0)
+            })
+    };
+
+    let orders_total = count("SELECT count() FROM orders GROUP ALL".to_string()).await?;
+    let orders_pending = count(
+        "SELECT count() FROM orders WHERE status = 'pending_payment' GROUP ALL".to_string(),
+    )
+    .await?;
+    let products_count = count("SELECT count() FROM product GROUP ALL".to_string()).await?;
+
+    // Поръчки за днешния ден — по ISO дата (сравнение на низове със
+    // същия формат работи коректно).
+    let today = crate::models::now_iso_utc();
+    let today = today[..10.min(today.len())].to_string();
+    let rows = query("SELECT created_at FROM orders")
+        .await
+        .map_err(ServerFnError::new)?;
+    let orders_today = rows
+        .iter()
+        .filter(|v| {
+            v.get("created_at")
+                .and_then(|x| x.as_str())
+                .map(|s| s.starts_with(&today))
+                .unwrap_or(false)
+        })
+        .count() as i64;
+
+    let revenue_rows = query("SELECT final_cents, status FROM orders")
+        .await
+        .map_err(ServerFnError::new)?;
+    let revenue_cents: i64 = revenue_rows
+        .iter()
+        .filter(|v| {
+            let st = v.get("status").and_then(|x| x.as_str()).unwrap_or("");
+            st == "paid" || st == "done"
+        })
+        .map(|v| v.get("final_cents").and_then(|x| x.as_i64()).unwrap_or(0))
+        .sum();
+
+    // Ниски наличности — продукти, при които свободната наличност е под
+    // прага (както при бейджа в каталога).
+    let product_rows = query("SELECT * FROM product ORDER BY created_at DESC")
+        .await
+        .map_err(ServerFnError::new)?;
+    let low_stock: Vec<Product> = product_rows
+        .iter()
+        .filter_map(product_from)
+        .filter(|p| {
+            crate::models::available_stock(p.stock_quantity, p.reserved_quantity)
+                <= crate::models::LOW_STOCK_THRESHOLD
+        })
+        .collect();
+
+    // Последни поръчки — `SELECT *` включва created_at, нужно за ORDER BY.
+    let order_rows = query("SELECT * FROM orders ORDER BY created_at DESC LIMIT 5")
+        .await
+        .map_err(ServerFnError::new)?;
+    let recent_orders: Vec<Order> = order_rows
+        .iter()
+        .filter_map(crate::pages::order_api::order_from_value)
+        .collect();
+
+    Ok(DashboardStats {
+        orders_total,
+        orders_today,
+        orders_pending,
+        revenue_cents,
+        products_count,
+        low_stock,
+        recent_orders,
+    })
 }

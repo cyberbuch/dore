@@ -406,7 +406,21 @@ translations! {
     "orders.buyer" => { bg: "Данни на купувача", en: "Buyer details" },
 
     // Настройки на магазина (админ)
+    "admin.nav.dashboard" => { bg: "Табло", en: "Dashboard" },
     "admin.nav.settings" => { bg: "Настройки", en: "Settings" },
+    "admin.dashboard.title" => { bg: "Контролен панел", en: "Control panel" },
+    "admin.dashboard.orders_total" => { bg: "Поръчки общо", en: "Orders total" },
+    "admin.dashboard.orders_today" => { bg: "Поръчки днес", en: "Orders today" },
+    "admin.dashboard.orders_pending" => { bg: "Чакат плащане", en: "Pending payment" },
+    "admin.dashboard.revenue" => { bg: "Приходи", en: "Revenue" },
+    "admin.dashboard.products" => { bg: "Продукти", en: "Products" },
+    "admin.dashboard.low_stock" => { bg: "Ниска наличност", en: "Low stock" },
+    "admin.dashboard.recent_orders" => { bg: "Последни поръчки", en: "Recent orders" },
+    "admin.dashboard.no_orders" => { bg: "Все още няма поръчки.", en: "No orders yet." },
+    "admin.dashboard.no_low_stock" => {
+        bg: "Всички продукти са с достатъчна наличност.",
+        en: "All products have sufficient stock."
+    },
     "admin.nav.nap" => { bg: "НАП файл", en: "NAP file" },
     "nap.title" => {
         bg: "НАП одиторски файл (Наредба Н-18)",

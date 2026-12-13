@@ -22,6 +22,7 @@ use pages::cart_page::CartPage;
 use pages::checkout::Checkout;
 use pages::admin::categories::AdminCategories;
 use pages::admin::coupons::AdminCoupons;
+use pages::admin::dashboard::AdminDashboard;
 use pages::admin::orders::AdminOrders;
 use pages::admin::products::AdminProducts;
 use pages::admin::nap::AdminNap;
@@ -63,6 +64,8 @@ pub enum Route {
     Profile {},
     #[route("/settings/notifications")]
     NotificationSettings {},
+    #[route("/admin")]
+    AdminDashboard {},
     #[route("/admin/products")]
     AdminProducts {},
     #[route("/admin/categories")]

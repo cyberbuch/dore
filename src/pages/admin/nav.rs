@@ -10,6 +10,7 @@ pub fn AdminNav() -> Element {
 
     rsx! {
         nav { class: "admin-nav",
+            AdminLink { to: "/admin", label: i18n::t("admin.nav.dashboard"), current: current.clone() }
             AdminLink { to: "/admin/products", label: i18n::t("admin.nav.products"), current: current.clone() }
             AdminLink { to: "/admin/categories", label: i18n::t("admin.nav.categories"), current: current.clone() }
             AdminLink { to: "/admin/coupons", label: i18n::t("admin.nav.coupons"), current: current.clone() }
@@ -22,7 +23,11 @@ pub fn AdminNav() -> Element {
 
 #[component]
 fn AdminLink(to: &'static str, label: String, current: String) -> Element {
-    let active = current.starts_with(to);
+    let active = if to == "/admin" {
+        current == to
+    } else {
+        current.starts_with(to)
+    };
     rsx! {
         Link {
             to,

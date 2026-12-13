@@ -31,6 +31,7 @@ use pages::admin::coupons::AdminCoupons;
 use pages::admin::customers::AdminCustomers;
 use pages::admin::dashboard::AdminDashboard;
 use pages::admin::orders::AdminOrders;
+use pages::admin::reviews::AdminReviews;
 use pages::admin::products::AdminProducts;
 use pages::admin::nap::AdminNap;
 use pages::admin::settings::AdminSettings;
@@ -88,6 +89,8 @@ pub enum Route {
     AdminCustomers {},
     #[route("/admin/orders")]
     AdminOrders {},
+    #[route("/admin/reviews")]
+    AdminReviews {},
     #[route("/admin/settings")]
     AdminSettings {},
     #[route("/admin/nap")]

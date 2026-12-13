@@ -47,6 +47,9 @@ pub fn ReviewsSection(product_id: String) -> Element {
                         div { class: "review-row",
                             div { class: "review-head",
                                 strong { "{r.author.clone().unwrap_or_default()}" }
+                                if r.verified {
+                                    span { class: "badge badge-success", style: "margin-left: 6px;", {i18n::t("reviews.verified")} }
+                                }
                                 StarRating { rating: r.rating as f64, size: 14 }
                             }
                             if !r.comment.trim().is_empty() {

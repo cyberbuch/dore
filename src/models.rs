@@ -525,6 +525,11 @@ pub struct Review {
     /// Имената се добавят в клиента (имейл/име), за да не разкриваме целия имейл.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// Модерация: новите ревюта са approved = false до одобрение от админ.
+    /// Стари записи (без полето) се третират като одобрени.
+    pub approved: bool,
+    /// Verified purchase: потребителят има платена поръчка с продукта.
+    pub verified: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

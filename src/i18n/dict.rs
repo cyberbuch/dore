@@ -770,6 +770,16 @@ translations! {
     "admin.dashboard.products" => { bg: "Продукти", en: "Products" },
     "admin.dashboard.low_stock" => { bg: "Ниска наличност", en: "Low stock" },
     "admin.dashboard.recent_orders" => { bg: "Последни поръчки", en: "Recent orders" },
+    "admin.dashboard.charts_title" => {
+        bg: "Поръчки и приходи (30 дни)",
+        en: "Orders and revenue (30 days)"
+    },
+    "admin.dashboard.chart_orders" => { bg: "Поръчки по дни", en: "Orders per day" },
+    "admin.dashboard.chart_revenue" => { bg: "Приходи по дни", en: "Revenue per day" },
+    "admin.dashboard.top_products" => { bg: "Топ продукти", en: "Top products" },
+    "admin.dashboard.top_product" => { bg: "Продукт", en: "Product" },
+    "admin.dashboard.top_qty" => { bg: "Брой", en: "Qty" },
+    "admin.dashboard.top_revenue" => { bg: "Приход", en: "Revenue" },
     "admin.dashboard.no_orders" => { bg: "Все още няма поръчки.", en: "No orders yet." },
     "admin.dashboard.no_low_stock" => {
         bg: "Всички продукти са с достатъчна наличност.",

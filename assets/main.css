@@ -781,3 +781,8 @@ select.input { appearance: auto; }
 .variant-btn.active { border-color: var(--primary, #2f6fed); background: rgba(47, 111, 237, 0.08); font-weight: 600; }
 .variant-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .variant-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+
+/* Графики на таблото (1.7) */
+.chart-wrap { margin-bottom: 18px; }
+.chart-caption { margin: 14px 0 8px; font-size: 0.95rem; }
+.chart-labels { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }

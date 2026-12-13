@@ -2572,3 +2572,122 @@ pub fn parse_csv(input: &str) -> Vec<Vec<String>> {
     }
     rows
 }
+
+// ---------- Графики на таблото (ROADMAP 1.7) ----------
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DayPoint {
+    pub date: String,
+    pub orders: i64,
+    pub revenue_cents: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TopProduct {
+    pub name: String,
+    pub quantity: i64,
+    pub revenue_cents: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ChartData {
+    pub days: Vec<DayPoint>,
+    pub top_products: Vec<TopProduct>,
+}
+
+/// Агрегати за таблото: поръчки/приходи по дни и топ продукти.
+#[server]
+pub async fn dashboard_charts(token: String, days: i64) -> Result<ChartData, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    let days = days.clamp(7, 90);
+
+    // Последните поръчки (вкл. анулирани — броят се вижда както е).
+    let order_rows = query("SELECT id, created_at, final_cents FROM orders ORDER BY created_at DESC LIMIT 500")
+        .await
+        .map_err(ServerFnError::new)?;
+    let mut ids: Vec<String> = Vec::new();
+    let mut by_date: std::collections::BTreeMap<String, (i64, i64)> =
+        std::collections::BTreeMap::new();
+    for row in order_rows.iter() {
+        let id = row.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let created = row.get("created_at").and_then(|v| v.as_str()).unwrap_or("");
+        if created.len() < 10 {
+            continue;
+        }
+        ids.push(id);
+        let revenue = row.get("final_cents").and_then(|v| v.as_i64()).unwrap_or(0);
+        let entry = by_date.entry(created[..10].to_string()).or_insert((0, 0));
+        entry.0 += 1;
+        entry.1 += revenue;
+    }
+
+    let mut points: Vec<DayPoint> = by_date
+        .into_iter()
+        .map(|(date, (orders, revenue_cents))| DayPoint {
+            date,
+            orders,
+            revenue_cents,
+        })
+        .collect();
+    if points.len() > days as usize {
+        let skip = points.len() - days as usize;
+        points = points.split_off(skip);
+    }
+
+    // Топ продукти по количество от редовете на същите поръчки.
+    let mut top_products: Vec<TopProduct> = Vec::new();
+    if !ids.is_empty() {
+        let id_list = ids
+            .iter()
+            .map(|id| format!("type::thing({})", sq(id)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let line_rows = query(&format!(
+            "SELECT product_id, quantity, unit_price_cents FROM order_line WHERE order_id IN [{}]",
+            id_list
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        let mut agg: std::collections::BTreeMap<String, (i64, i64, i64)> =
+            std::collections::BTreeMap::new();
+        for row in line_rows.iter() {
+            let pid = row.get("product_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let qty = row.get("quantity").and_then(|v| v.as_i64()).unwrap_or(0);
+            let unit = row.get("unit_price_cents").and_then(|v| v.as_i64()).unwrap_or(0);
+            let entry = agg.entry(pid).or_insert((0, 0, 0));
+            entry.0 += qty;
+            entry.1 += qty * unit;
+            entry.2 += 1;
+        }
+        let mut rows: Vec<(String, (i64, i64, i64))> = agg.into_iter().collect();
+        rows.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+        rows.truncate(5);
+        for (pid, (qty, revenue, _count)) in rows {
+            let name_rows = query(&format!(
+                "SELECT name FROM ONLY type::thing({})",
+                sq(&pid)
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+            let name = name_rows
+                .first()
+                .and_then(|v| v.get("name"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("(без име)")
+                .to_string();
+            top_products.push(TopProduct {
+                name,
+                quantity: qty,
+                revenue_cents: revenue,
+            });
+        }
+    }
+
+    Ok(ChartData {
+        days: points,
+        top_products,
+    })
+}

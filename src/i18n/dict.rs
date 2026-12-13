@@ -373,6 +373,9 @@ translations! {
     "cart.item" => { bg: "артикул", en: "item" },
     "cart.items_unit" => { bg: "артикула", en: "items" },
     "cart.each" => { bg: "по", en: "each" },
+    "cart.save_later" => { bg: "Запази за по-късно", en: "Save for later" },
+    "cart.saved_title" => { bg: "Запазено за по-късно", en: "Saved for later" },
+    "cart.move_to_cart" => { bg: "Върни в количката", en: "Move to cart" },
     "cart.remove" => { bg: "Премахни", en: "Remove" },
     "cart.empty_title" => { bg: "Количката ви е празна", en: "Your cart is empty" },
     "cart.empty_text" => {

@@ -98,6 +98,36 @@ pub async fn merge_local_cart() {
     }
 }
 
+/// „Запазено за по-късно“: мести артикула от количката в запазени.
+pub async fn save_for_later(product_id: String, variant_id: Option<String>) {
+    let mut items = CART_ITEMS.peek().clone();
+    items.retain(|i| !(i.product_id == product_id && i.variant_id == variant_id));
+    update(items);
+    if is_server_cart() {
+        let token = crate::auth::sess_token();
+        let _ = crate::pages::cart_api::cart_save_item(token, Some(product_id), variant_id, true).await;
+    }
+}
+
+/// Връща запазен артикул в количката.
+pub async fn move_to_cart(product_id: String, variant_id: Option<String>) {
+    if is_server_cart() {
+        let token = crate::auth::sess_token();
+        if let Ok(items) = crate::pages::cart_api::cart_save_item(token, Some(product_id), variant_id, false).await {
+            *CART_ITEMS.write() = items.clone();
+            persist(&items);
+        }
+    }
+}
+
+/// Премахва артикул от „запазено за по-късно“.
+pub async fn remove_saved(product_id: String, variant_id: Option<String>) {
+    if is_server_cart() {
+        let token = crate::auth::sess_token();
+        let _ = crate::pages::cart_api::cart_saved_remove(token, product_id, variant_id).await;
+    }
+}
+
 pub fn cart_items() -> Vec<CartItem> {
     CART_ITEMS.read().clone()
 }

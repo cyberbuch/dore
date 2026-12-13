@@ -33,7 +33,7 @@
 | 1.3 ✅ | **Модерация на ревюта**: pending→approved, verified purchase badge (има платена поръчка с продукта) | `review_api.rs`, `models.rs`, `admin` таб, `reviews.rs` | ново ревю не се вижда публично до одобрение; badge „Купил продукта“ | S |
 | 1.4 ✅ | **RMA/рефбъндове**: заявка от клиента, одобрение от админ, refund през Stripe, връщане на сток | нов `rma` модул + статуси в `models.rs`, `order_api.rs`, `server/stripe.rs` (refund API) | refund минава в Stripe test mode; стокът се връща | ✅ DONE |
 | 1.5 ✅ | **Печат на документи**: PDF фактура, товарителница, етикет; batch печат от списъка с поръчки | `invoice_api.rs`, `nap_xml.rs`, courier pdf полета, нов `src/pdf.rs` (server-side) | печат на фактура с 1 клик; batch 10 етикета | ✅ DONE |
-| 1.6 | **Server-side количка** за логнати (localStorage за гости) + „запазено за по-късно“ | `cart.rs`, нова `cart_api` таблица в SurrealDB | количката следва потребителя между устройства | M |
+| 1.6 ✅ | **Server-side количка** за логнати (localStorage за гости) + „запазено за по-късно“ | `cart.rs`, нова `cart_api` таблица в SurrealDB | количката следва потребителя между устройства | M |
 | 1.7 | **Графики на таблото**: поръчки/приходи по дни (30д), топ продукти, конверсия | `admin/dashboard.rs`, `admin_api.rs` (агрегации), лека chart lib или SVG | dashboard показва линия/барове, не само числа | M |
 | 1.8 | Ръчна поръчка от админ (телефонни поръчки) | `admin/orders.rs` → create order for chosen customer/cart | админ създава поръчка без checkout | S |
 

@@ -108,7 +108,7 @@ pub async fn cart_sync(token: String, items: Vec<OrderLineReq>) -> Result<Vec<Ca
 
     // Изтриваме старите редове и пишем новите в jedna транзакция.
     let mut stmts = vec![format!(
-        "DELETE FROM cart_item WHERE user = type::thing({});",
+        "DELETE FROM cart_item WHERE user = type::thing({}) AND (saved = false OR saved IS NONE);",
         sq(&uid)
     )];
     for it in &items {
@@ -139,7 +139,9 @@ pub async fn cart_get(token: String) -> Result<Vec<CartItem>, ServerFnError> {
     }
     let uid = user.id.clone().unwrap_or_default();
     let rows = query(&format!(
-        "SELECT product, variant, quantity, updated_at FROM cart_item WHERE user = type::thing({}) ORDER BY updated_at ASC",
+        "SELECT product, variant, quantity, updated_at FROM cart_item \
+         WHERE user = type::thing({}) AND (saved = false OR saved IS NONE) \
+         ORDER BY updated_at ASC",
         sq(&uid)
     ))
     .await
@@ -215,4 +217,137 @@ pub async fn cart_merge_local(token: String, local: Vec<OrderLineReq>) -> Result
         crate::db::transaction_multi(stmts).await.map_err(ServerFnError::new)?;
     }
     cart_get(token).await
+}
+
+/// „Запазено за по-късно“ — списъкът с запазени артикули.
+#[server]
+pub async fn cart_saved_list(token: String) -> Result<Vec<CartItem>, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let user = crate::server::guard::require_user(&token).await?;
+    if is_guest(&user) {
+        return Ok(Vec::new());
+    }
+    let uid = user.id.clone().unwrap_or_default();
+    let rows = query(&format!(
+        "SELECT product, variant, quantity, updated_at FROM cart_item \
+         WHERE user = type::thing({}) AND saved = true ORDER BY updated_at ASC",
+        sq(&uid)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+
+    let mut out = Vec::new();
+    for r in rows.iter() {
+        let pid = r.get("product").and_then(|p| p.as_str()).unwrap_or("").to_string();
+        let vid = r.get("variant").and_then(|v| v.as_str()).map(|s| s.to_string());
+        let qty = r.get("quantity").and_then(|q| q.as_i64()).unwrap_or(0);
+        if let Ok(Some(item)) = build_cart_item(&pid, vid.as_deref(), qty).await {
+            out.push(item);
+        }
+    }
+    Ok(out)
+}
+
+/// Мести артикул между количката и „запазено за по-късно“.
+/// Връща актуалната количка (без запазените).
+#[server]
+pub async fn cart_save_item(
+    token: String,
+    product_id: Option<String>,
+    variant_id: Option<String>,
+    saved: bool,
+) -> Result<Vec<CartItem>, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let user = crate::server::guard::require_user(&token).await?;
+    if is_guest(&user) {
+        return Ok(Vec::new());
+    }
+    let uid = user.id.clone().unwrap_or_default();
+    let pid = match product_id.filter(|p| !p.trim().is_empty()) {
+        Some(p) => {
+            if p.contains(':') {
+                p
+            } else {
+                format!("product:{}", p)
+            }
+        }
+        None => return Err(ServerFnError::new("err.product_not_found")),
+    };
+    let vid = variant_id
+        .filter(|v| !v.trim().is_empty())
+        .map(|v| if v.contains(':') { v } else { format!("variant:{}", v) });
+
+    let vid_sql = match &vid {
+        Some(v) => format!("type::thing({})", sq(v)),
+        None => "NONE".to_string(),
+    };
+    let rows = query(&format!(
+        "UPDATE cart_item SET saved = {}, updated_at = time::now() \
+         WHERE user = type::thing({}) AND product = type::thing({}) \
+         AND (variant = {} OR (variant IS NONE AND {} = 'NONE'));",
+        saved,
+        sq(&uid),
+        sq(&pid),
+        vid_sql,
+        sq(&vid.clone().unwrap_or_default())
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+
+    // Ако ред няма (местим от количката при guest или при липса) — създаваме.
+    if rows.is_empty() && !saved {
+        query(&format!(
+            "CREATE cart_item SET user = type::thing({}), product = type::thing({}), variant = {}, quantity = 1, saved = false, updated_at = time::now();",
+            sq(&uid),
+            sq(&pid),
+            vid_sql
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+    }
+    cart_get(token).await
+}
+
+/// Премахва артикул от „запазено за по-късно“.
+#[server]
+pub async fn cart_saved_remove(
+    token: String,
+    product_id: String,
+    variant_id: Option<String>,
+) -> Result<(), ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let user = crate::server::guard::require_user(&token).await?;
+    if is_guest(&user) {
+        return Ok(());
+    }
+    let uid = user.id.clone().unwrap_or_default();
+    let pid = if product_id.contains(':') {
+        product_id
+    } else {
+        format!("product:{}", product_id)
+    };
+    let vid = variant_id
+        .filter(|v| !v.trim().is_empty())
+        .map(|v| if v.contains(':') { v } else { format!("variant:{}", v) });
+    let vid_sql = match &vid {
+        Some(v) => format!("type::thing({})", sq(v)),
+        None => "NONE".to_string(),
+    };
+    query(&format!(
+        "DELETE FROM cart_item WHERE user = type::thing({}) AND product = type::thing({}) \
+         AND (variant = {} OR (variant IS NONE AND {} = 'NONE')) AND saved = true;",
+        sq(&uid),
+        sq(&pid),
+        vid_sql,
+        sq(&vid.clone().unwrap_or_default())
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(())
 }

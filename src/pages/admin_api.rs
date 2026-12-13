@@ -443,6 +443,14 @@ pub async fn set_order_status(
         return Err(ServerFnError::new("err.invalid_status"));
     }
 
+    let current = crate::pages::order_api::load_order(&id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    if !crate::models::can_transition(&current.status, &status) {
+        return Err(ServerFnError::new("err.invalid_transition"));
+    }
+
     let paid_extra = if status == "paid" {
         ", paid_at = IF paid_at = NONE THEN time::now() ELSE paid_at END"
     } else {

@@ -105,6 +105,7 @@ translations! {
         bg: "Онлайн магазин, който работи за вас",
         en: "An online store that works for you"
     },
+    "home.signed_in_as" => { bg: "Влязохте като", en: "Signed in as" },
     "home.hero.sub" => {
         bg: "Каталог, количка и плащане в един бинарник — бързо, на български и на английски, в светла и тъмна тема.",
         en: "Catalog, cart and checkout in one binary — fast, in Bulgarian and English, in light and dark themes."
@@ -341,6 +342,10 @@ translations! {
     "admin.orders.title" => { bg: "Поръчки", en: "Orders" },
     "admin.orders.change_status" => { bg: "Смяна на статус", en: "Change status" },
     "err.invalid_status" => { bg: "Невалиден статус на поръчка.", en: "Invalid order status." },
+    "err.invalid_transition" => {
+        bg: "Този преход на статус не е позволен.",
+        en: "This status transition is not allowed."
+    },
 
     // Данни за фактура / фактури
     "checkout.invoice_data" => { bg: "Данни за фактура", en: "Invoice details" },

@@ -14,7 +14,7 @@ pub fn Home() -> Element {
             p { {i18n::t("home.hero.sub")} }
             if authed {
                 p { class: "small", style: "color: rgba(255,255,255,.85);",
-                    "Влязохте като " "{current.as_ref().map(|u| u.email.clone()).unwrap_or_default()}"
+                    {i18n::t("home.signed_in_as")} " " "{current.as_ref().map(|u| u.email.clone()).unwrap_or_default()}"
                 }
             } else {
                 div { class: "hero-actions",

@@ -42,6 +42,28 @@ pub fn record_key(id: &str) -> &str {
     id.split_once(':').map(|(_, k)| k).unwrap_or(id)
 }
 
+/// Допустими преходи на статус на поръчка (както в оригинала: само
+/// изрично позволените ходове; idempotent ходът е винаги ок).
+pub fn can_transition(from: &str, to: &str) -> bool {
+    if from == to {
+        return true;
+    }
+    matches!(
+        (from, to),
+        (ORDER_STATUS_NEW, ORDER_STATUS_IN_PROGRESS)
+            | (ORDER_STATUS_NEW, ORDER_STATUS_CANCELLED)
+            | (ORDER_STATUS_PENDING_PAYMENT, ORDER_STATUS_PAID)
+            | (ORDER_STATUS_PENDING_PAYMENT, ORDER_STATUS_PAYMENT_FAILED)
+            | (ORDER_STATUS_PENDING_PAYMENT, ORDER_STATUS_CANCELLED)
+            | (ORDER_STATUS_PAID, ORDER_STATUS_IN_PROGRESS)
+            | (ORDER_STATUS_PAID, ORDER_STATUS_CANCELLED)
+            | (ORDER_STATUS_IN_PROGRESS, ORDER_STATUS_DONE)
+            | (ORDER_STATUS_IN_PROGRESS, ORDER_STATUS_CANCELLED)
+            | (ORDER_STATUS_PAYMENT_FAILED, ORDER_STATUS_CANCELLED)
+            | (ORDER_STATUS_PAYMENT_FAILED, ORDER_STATUS_PENDING_PAYMENT)
+    )
+}
+
 // ---------- Каталог ----------
 
 pub const LOW_STOCK_THRESHOLD: i64 = 5;
@@ -574,6 +596,28 @@ mod tests {
             format_money(from_cents(4550), crate::i18n::Locale::En),
             "45.50 €"
         );
+    }
+
+    #[test]
+    fn test_can_transition_map() {
+        use crate::models::{
+            can_transition, ORDER_STATUS_CANCELLED, ORDER_STATUS_DONE, ORDER_STATUS_IN_PROGRESS,
+            ORDER_STATUS_NEW, ORDER_STATUS_PAID, ORDER_STATUS_PAYMENT_FAILED,
+            ORDER_STATUS_PENDING_PAYMENT,
+        };
+        // Позволени преходи
+        assert!(can_transition(ORDER_STATUS_NEW, ORDER_STATUS_IN_PROGRESS));
+        assert!(can_transition(ORDER_STATUS_PENDING_PAYMENT, ORDER_STATUS_PAID));
+        assert!(can_transition(ORDER_STATUS_PAID, ORDER_STATUS_CANCELLED));
+        assert!(can_transition(ORDER_STATUS_IN_PROGRESS, ORDER_STATUS_DONE));
+        assert!(can_transition(ORDER_STATUS_PAYMENT_FAILED, ORDER_STATUS_PENDING_PAYMENT));
+        // Идемпотентен ход
+        assert!(can_transition(ORDER_STATUS_PAID, ORDER_STATUS_PAID));
+        // Забранени преходи (терминални статуси без изход)
+        assert!(!can_transition(ORDER_STATUS_DONE, ORDER_STATUS_PAID));
+        assert!(!can_transition(ORDER_STATUS_CANCELLED, ORDER_STATUS_NEW));
+        assert!(!can_transition(ORDER_STATUS_NEW, ORDER_STATUS_DONE));
+        assert!(!can_transition(ORDER_STATUS_PAID, ORDER_STATUS_DONE));
     }
 
     #[test]

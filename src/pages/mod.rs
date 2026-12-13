@@ -18,6 +18,7 @@ pub mod order_detail;
 pub mod orders;
 pub mod payment;
 pub mod payment_api;
+pub mod pdf_api;
 pub mod profile;
 pub mod product_detail;
 pub mod products;

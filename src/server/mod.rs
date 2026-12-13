@@ -2,6 +2,7 @@
 
 pub mod guard;
 pub mod notifier;
+pub mod pdf;
 pub mod r2;
 pub mod ratelimit;
 pub mod session;

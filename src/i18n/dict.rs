@@ -1027,7 +1027,6 @@ translations! {
         bg: "Тази поръчка вече не чака плащане.",
         en: "This order is no longer waiting for payment."
     },
-    "err.order_not_found" => { bg: "Поръчката не е намерена.", en: "Order not found." },
     "err.already_paid" => { bg: "Поръчката вече е платена.", en: "This order is already paid." },
     "err.stripe_not_configured" => {
         bg: "Плащането онлайн не е конфигурирано (липсва STRIPE_SECRET_KEY).",
@@ -1142,5 +1141,19 @@ translations! {
     "err.refund_failed" => {
         bg: "Възстановяването на сумата не успя.",
         en: "The refund failed."
+    },
+    "pdf.invoice" => { bg: "Фактура (PDF)", en: "Invoice (PDF)" },
+    "pdf.packing" => { bg: "Товарителница (PDF)", en: "Packing slip (PDF)" },
+    "pdf.label" => { bg: "Етикет (PDF)", en: "Label (PDF)" },
+    "pdf.print_docs" => { bg: "Документи", en: "Documents" },
+    "pdf.print_labels" => { bg: "Печат на етикети (PDF)", en: "Print labels (PDF)" },
+    "pdf.downloading" => { bg: "Генериране на PDF…", en: "Generating PDF…" },
+    "err.order_not_paid" => { bg: "Поръчката още не е платена.", en: "Order is not paid yet." },
+    "err.invoice_failed" => { bg: "Фактурата не можа да бъде издадена.", en: "Invoice could not be issued." },
+    "err.pdf_kind_invalid" => { bg: "Невалиден тип документ.", en: "Invalid document type." },
+    "err.pdf_labels_invalid" => { bg: "Изберете между 1 и 100 поръчки.", en: "Select between 1 and 100 orders." },
+    "err.invoice_not_applicable" => {
+        bg: "За тази поръчка не може да се издаде фактура (само за юридически лица).",
+        en: "No invoice can be issued for this order (legal entities only)."
     },
 }

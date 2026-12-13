@@ -3,6 +3,7 @@ use crate::i18n::{self, tr};
 use crate::models::{ORDER_STATUS_CANCELLED, ORDER_STATUS_PAID, ORDER_STATUS_PAYMENT_FAILED, ORDER_STATUS_PENDING_PAYMENT};
 use crate::pages::order_api::get_order;
 use crate::pages::rma_api::{create_rma, list_my_rmas};
+use crate::pages::pdf_api::order_document_pdf;
 use dioxus::prelude::*;
 
 fn status_class(status: &str) -> &'static str {
@@ -43,6 +44,7 @@ pub fn OrderDetail(id: String) -> Element {
     let mut inv_error = use_signal(|| None::<String>);
     let mut rma_tick = use_signal(|| 0i32);
     let mut rma_open = use_signal(|| false);
+    let mut pdf_busy = use_signal(|| None::<String>);
     let mut rma_reason = use_signal(String::new);
     let mut rma_error = use_signal(|| None::<String>);
     let mut rma_busy = use_signal(|| false);
@@ -52,6 +54,22 @@ pub fn OrderDetail(id: String) -> Element {
         let _ = rma_tick();
         async move { list_my_rmas(token, 1, 50).await }
     })?;
+
+    let mut download_doc = move |kind: &'static str, filename: String| {
+        pdf_busy.set(Some(kind.to_string()));
+        let token = crate::auth::sess_token();
+        let oid = route_id();
+        spawn(async move {
+            let res = order_document_pdf(token, oid, kind.to_string()).await;
+            pdf_busy.set(None);
+            if let Ok(b64) = res {
+                use base64::Engine;
+                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()) {
+                    crate::download::download_bytes(&filename, &bytes);
+                }
+            }
+        });
+    };
 
     rsx! {
         div { class: "page-head",
@@ -224,6 +242,39 @@ pub fn OrderDetail(id: String) -> Element {
                                             }
                                         }
                                     },
+                                }
+                            }
+                        }
+
+                        {
+                            let oid = order_view.id.clone();
+                            let code = order_view.code.clone();
+                            let code_i = code.clone();
+                            let code_p = code.clone();
+                            let paid = matches!(order_view.status.as_str(), "paid" | "in-progress" | "done");
+                            rsx! {
+                                h2 { class: "card-title", style: "margin-top: 20px;", {i18n::t("pdf.print_docs")} }
+                                div { class: "btn-row", style: "display: flex; gap: 8px; flex-wrap: wrap;",
+                                    if paid {
+                                        button {
+                                            class: "btn btn-secondary btn-sm",
+                                            disabled: pdf_busy().is_some(),
+                                            onclick: move |_| download_doc("invoice", format!("invoice_{}.pdf", code_i.clone())),
+                                            {i18n::t("pdf.invoice")}
+                                        }
+                                    }
+                                    button {
+                                        class: "btn btn-secondary btn-sm",
+                                        disabled: pdf_busy().is_some(),
+                                        onclick: move |_| download_doc("packing", format!("packing_{}.pdf", code_p.clone())),
+                                        {i18n::t("pdf.packing")}
+                                    }
+                                    button {
+                                        class: "btn btn-secondary btn-sm",
+                                        disabled: pdf_busy().is_some(),
+                                        onclick: move |_| download_doc("label", format!("label_{}.pdf", code.clone())),
+                                        {i18n::t("pdf.label")}
+                                    }
                                 }
                             }
                         }

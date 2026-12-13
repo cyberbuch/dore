@@ -8,6 +8,7 @@ use crate::pages::admin_api::{
     boxnow_create_shipment, econt_cancel_shipment, econt_create_shipment, econt_track,
     set_order_status, speedy_cancel_shipment, speedy_create_shipment, speedy_track,
 };
+use crate::pages::pdf_api::admin_labels_pdf;
 use dioxus::prelude::*;
 
 fn status_class(status: &str) -> &'static str {
@@ -107,6 +108,28 @@ pub fn AdminOrders() -> Element {
                         });
                     },
                     {i18n::t("admin.orders.bulk_apply")}
+                }
+                button {
+                    class: "btn btn-secondary btn-sm",
+                    disabled: bulk_busy(),
+                    onclick: move |_| {
+                        let ids = selected();
+                        let token = crate::auth::sess_token();
+                        bulk_busy.set(true);
+                        spawn(async move {
+                            match admin_labels_pdf(token, ids).await {
+                                Ok(b64) => {
+                                    use base64::Engine;
+                                    if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()) {
+                                        crate::download::download_bytes("labels.pdf", &bytes);
+                                    }
+                                }
+                                Err(e) => error.set(Some(tr(&e.to_string()))),
+                            }
+                            bulk_busy.set(false);
+                        });
+                    },
+                    {i18n::t("pdf.print_labels")}
                 }
             }
         }

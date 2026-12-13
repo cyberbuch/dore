@@ -6,5 +6,6 @@ pub mod nap;
 pub mod nav;
 pub mod orders;
 pub mod reviews;
+pub mod rmas;
 pub mod products;
 pub mod settings;

@@ -1081,4 +1081,66 @@ translations! {
         bg: "Тази поръчка не може да бъде анулирана.",
         en: "This order cannot be cancelled."
     },
+    "rma.title" => { bg: "Връщания и рекламации", en: "Returns & refunds" },
+    "rma.request" => { bg: "Заявка за връщане", en: "Request a return" },
+    "rma.request_title" => { bg: "Заявка за връщане на продукти", en: "Return request" },
+    "rma.hint" => {
+        bg: "Изберете количествата, които желаете да върнете, и посочете причина.",
+        en: "Choose the quantities you want to return and give a reason."
+    },
+    "rma.reason" => { bg: "Причина за връщане", en: "Reason for return" },
+    "rma.submit" => { bg: "Изпрати заявка", en: "Submit request" },
+    "rma.status" => { bg: "Статус", en: "Status" },
+    "rma.items" => { bg: "Продукти", en: "Items" },
+    "rma.refund" => { bg: "Възстановена сума", en: "Refunded amount" },
+    "rma.date" => { bg: "Дата", en: "Date" },
+    "rma.return_qty" => { bg: "Количество за връщане", en: "Quantity to return" },
+    "rma.status.requested" => { bg: "Заявена", en: "Requested" },
+    "rma.status.approved" => { bg: "Одобрена", en: "Approved" },
+    "rma.status.rejected" => { bg: "Отказана", en: "Rejected" },
+    "rma.status.received" => { bg: "Получена", en: "Received" },
+    "rma.status.refunded" => { bg: "Сумата е възстановена", en: "Refunded" },
+    "admin.nav.rmas" => { bg: "Връщания", en: "Returns" },
+    "admin.rmas.title" => { bg: "Връщания (RMA)", en: "Returns (RMA)" },
+    "admin.rmas.empty" => { bg: "Няма заявки за връщане.", en: "No return requests." },
+    "admin.rmas.order" => { bg: "Поръчка", en: "Order" },
+    "admin.rmas.customer" => { bg: "Клиент", en: "Customer" },
+    "admin.rmas.reason" => { bg: "Причина", en: "Reason" },
+    "admin.rmas.actions" => { bg: "Действия", en: "Actions" },
+    "admin.rmas.approve" => { bg: "Одобри", en: "Approve" },
+    "admin.rmas.reject" => { bg: "Откажи", en: "Reject" },
+    "admin.rmas.mark_received" => { bg: "Отбележи получена", en: "Mark received" },
+    "admin.rmas.refund" => { bg: "Възстанови сума", en: "Refund" },
+    "admin.rmas.filter_all" => { bg: "Всички", en: "All" },
+    "err.rma_reason_required" => { bg: "Моля, посочете причина.", en: "Please provide a reason." },
+    "err.rma_items_invalid" => {
+        bg: "Изберете поне един продукт за връщане.",
+        en: "Select at least one item to return."
+    },
+    "err.rma_order_not_refundable" => {
+        bg: "За тази поръчка не може да се заяви връщане.",
+        en: "This order is not eligible for return."
+    },
+    "err.rma_item_not_in_order" => {
+        bg: "Продуктът не е част от поръчката.",
+        en: "Item is not part of the order."
+    },
+    "err.rma_qty_exceeded" => {
+        bg: "Количеството надвишава поръчаното.",
+        en: "Quantity exceeds the ordered amount."
+    },
+    "err.rma_not_found" => { bg: "Заявката не е намерена.", en: "Return request not found." },
+    "err.rma_status_invalid" => { bg: "Невалиден статус.", en: "Invalid status." },
+    "err.rma_not_approved" => {
+        bg: "Заявката не е одобрена.",
+        en: "Request is not approved."
+    },
+    "err.rma_already_refunded" => {
+        bg: "Сумата вече е възстановена.",
+        en: "Amount already refunded."
+    },
+    "err.refund_failed" => {
+        bg: "Възстановяването на сумата не успя.",
+        en: "The refund failed."
+    },
 }

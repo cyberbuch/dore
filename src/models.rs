@@ -907,3 +907,47 @@ mod tests {
         assert!(code[2..8].chars().all(|c| c.is_ascii_digit()));
     }
 }
+
+// ---------- RMA (връщане / рефбънд) ----------
+
+pub const RMA_REQUESTED: &str = "requested";
+pub const RMA_APPROVED: &str = "approved";
+pub const RMA_REJECTED: &str = "rejected";
+pub const RMA_RECEIVED: &str = "received";
+pub const RMA_REFUNDED: &str = "refunded";
+
+/// Един продукт от RMA заявка.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct RmaItem {
+    pub product_id: String,
+    pub variant_id: Option<String>,
+    pub quantity: i64,
+    pub unit_price_cents: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Rma {
+    pub id: String,
+    pub order_id: String,
+    pub order_code: String,
+    pub user_id: String,
+    pub user_email: String,
+    pub status: String,
+    pub reason: String,
+    pub items: Vec<RmaItem>,
+    pub refund_cents: i64,
+    /// true ако рефбъндът е ръчен (не през Stripe API).
+    pub manual_refund: bool,
+    pub stripe_refund_id: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct RmaList {
+    pub items: Vec<Rma>,
+    pub pagination: Pagination,
+}

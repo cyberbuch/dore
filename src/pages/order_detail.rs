@@ -1,7 +1,8 @@
-use crate::components::common::Alert;
+use crate::components::common::{Alert, Modal};
 use crate::i18n::{self, tr};
 use crate::models::{ORDER_STATUS_CANCELLED, ORDER_STATUS_PAID, ORDER_STATUS_PAYMENT_FAILED, ORDER_STATUS_PENDING_PAYMENT};
 use crate::pages::order_api::get_order;
+use crate::pages::rma_api::{create_rma, list_my_rmas};
 use dioxus::prelude::*;
 
 fn status_class(status: &str) -> &'static str {
@@ -40,6 +41,17 @@ pub fn OrderDetail(id: String) -> Element {
     })?;
     let mut inv_busy = use_signal(|| false);
     let mut inv_error = use_signal(|| None::<String>);
+    let mut rma_tick = use_signal(|| 0i32);
+    let mut rma_open = use_signal(|| false);
+    let mut rma_reason = use_signal(String::new);
+    let mut rma_error = use_signal(|| None::<String>);
+    let mut rma_busy = use_signal(|| false);
+
+    let my_rmas = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = rma_tick();
+        async move { list_my_rmas(token, 1, 50).await }
+    })?;
 
     rsx! {
         div { class: "page-head",
@@ -215,7 +227,203 @@ pub fn OrderDetail(id: String) -> Element {
                                 }
                             }
                         }
+
+                        {
+                            let refundable = matches!(order_view.status.as_str(), "paid" | "in-progress" | "done");
+                            let rmas: Vec<crate::models::Rma> = match &*my_rmas.read() {
+                                Some(Ok(list)) => list.items.iter().filter(|r| r.order_id == order_view.id).cloned().collect(),
+                                _ => Vec::new(),
+                            };
+                            rsx! {
+                                h2 { class: "card-title", style: "margin-top: 20px;", {i18n::t("rma.title")} }
+                                if let Some(err) = rma_error().as_ref() {
+                                    Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+                                }
+                                if refundable {
+                                    button {
+                                        class: "btn btn-secondary btn-sm",
+                                        onclick: move |_| {
+                                            rma_reason.set(String::new());
+                                            rma_error.set(None);
+                                            rma_open.set(true);
+                                        },
+                                        {i18n::t("rma.request")}
+                                    }
+                                }
+                                RmaModal {
+                                    open: rma_open(),
+                                    order_id: order_view.id.clone(),
+                                    lines: order_view.lines.clone(),
+                                    on_close: move |_| rma_open.set(false),
+                                    on_done: move |_| { rma_open.set(false); rma_tick += 1; },
+                                }
+                                if !rmas.is_empty() {
+                                    div { class: "table-wrap", style: "margin-top: 10px;",
+                                        table { class: "table",
+                                            thead { tr {
+                                                th { {i18n::t("rma.status")} }
+                                                th { {i18n::t("rma.items")} }
+                                                th { {i18n::t("rma.refund")} }
+                                                th { {i18n::t("rma.date")} }
+                                            } }
+                                            tbody {
+                                                for r in rmas.iter() {
+                                                    tr {
+                                                        td { span { class: "badge badge-info", {{tr(&format!("rma.status.{}", r.status))}} } }
+                                                        td { class: "small", {r.items.iter().map(|i| format!("{}×{}", i.quantity, i.product_id)).collect::<Vec<_>>().join(", ")} }
+                                                        td { if r.refund_cents > 0 { "{i18n::money(crate::models::from_cents(r.refund_cents))}" } else { "—" } }
+                                                        td { class: "muted small", {r.created_at.clone().unwrap_or_default()} }
+                                                    }
+                                                }
+                                                } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
+                }
+            }
+    }
+
+#[component]
+fn RmaModal(
+    open: bool,
+    order_id: String,
+    lines: Vec<crate::models::OrderLine>,
+    on_close: EventHandler,
+    on_done: EventHandler,
+) -> Element {
+    let mut reason = use_signal(String::new);
+    let mut qty = use_signal(|| Vec::<i64>::new());
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+
+    let lines_eff = lines.clone();
+    use_effect(move || {
+        if open {
+            qty.set(vec![0; lines_eff.len()]);
+            reason.set(String::new());
+            error.set(None);
+        }
+    });
+
+    let lines_submit = lines.clone();
+
+    let submit = move |_| {
+        if busy() {
+            return;
+        }
+        let reason_v = reason().trim().to_string();
+        if reason_v.is_empty() {
+            error.set(Some(i18n::t("err.rma_reason_required").to_string()));
+            return;
+        }
+        let q = qty();
+        let items: Vec<crate::models::RmaItem> = lines_submit
+            .iter()
+            .enumerate()
+            .filter(|(i, l)| q.get(*i).copied().unwrap_or(0) > 0 && q[*i] <= l.quantity)
+            .map(|(i, l)| crate::models::RmaItem {
+                product_id: l.product_id.clone(),
+                variant_id: l.variant_id.clone(),
+                quantity: q[i],
+                unit_price_cents: l.unit_price_cents,
+            })
+            .collect();
+        if items.is_empty() {
+            error.set(Some(i18n::t("err.rma_items_invalid").to_string()));
+            return;
+        }
+        busy.set(true);
+        error.set(None);
+        let token = crate::auth::sess_token();
+        let oid = order_id.clone();
+        let reason_c = reason_v.clone();
+        spawn(async move {
+            match create_rma(token, oid, items, reason_c).await {
+                Ok(_) => {
+                    busy.set(false);
+                    on_done.call(());
+                }
+                Err(e) => {
+                    busy.set(false);
+                    error.set(Some(format!("{e}")));
+                }
+            }
+        });
+    };
+
+    rsx! {
+        Modal {
+            is_open: open,
+            title: i18n::t("rma.request_title"),
+            on_close: move |_| on_close.call(()),
+            max_width: 560,
+            if let Some(err) = error() {
+                Alert { message: err, alert_type: Some("danger".to_string()) }
+            }
+            p { class: "muted small", {i18n::t("rma.hint")} }
+            div { class: "table-wrap",
+                table { class: "table",
+                    thead { tr {
+                        th { {i18n::t("rma.items")} }
+                        th { {i18n::t("rma.return_qty")} }
+                    } }
+                    tbody {
+                        for (i, l) in lines.iter().enumerate() {
+                            {
+                                let name = l.product.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| l.product_id.clone());
+                                let qv = qty().get(i).copied().unwrap_or(0);
+                                let maxq = l.quantity;
+                                rsx! {
+                                    tr {
+                                        td {
+                                            {format!("{} — {} × {}", name, i18n::money(crate::models::from_cents(l.unit_price_cents)), l.quantity)}
+                                        }
+                                        td {
+                                            input {
+                                                r#type: "number",
+                                                min: "0",
+                                                max: "{maxq}",
+                                                value: "{qv}",
+                                                oninput: move |e| {
+                                                    if let Ok(v) = e.value().parse::<i64>() {
+                                                        let mut q = qty();
+                                                        q[i] = v.clamp(0, maxq);
+                                                        qty.set(q);
+                                                    }
+                                                },
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            div { class: "form-group",
+                label { {i18n::t("rma.reason")} }
+                textarea {
+                    class: "form-control",
+                    rows: 3,
+                    value: reason(),
+                    oninput: move |e| reason.set(e.value()),
+                }
+            }
+            div { class: "modal-actions",
+                button {
+                    class: "btn btn-secondary",
+                    onclick: move |_| on_close.call(()),
+                    {i18n::t("common.cancel")}
+                }
+                button {
+                    class: "btn btn-primary",
+                    disabled: busy(),
+                    onclick: submit,
+                    {i18n::t("rma.submit")}
                 }
             }
         }

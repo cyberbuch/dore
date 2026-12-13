@@ -543,3 +543,37 @@ mod tests {
         assert!(!verify_signature(secret, &format!("t={},v1={}", old, sig), body));
     }
 }
+
+/// Създава refund в Stripe за PaymentIntent. Връща id на refund (re_...).
+pub async fn refund_payment(intent_id: &str, amount_cents: i64) -> Result<String> {
+    if CONFIG.secret_key.is_empty() {
+        return Err(AppError::Stripe("err.stripe_not_configured".to_string()));
+    }
+    if !intent_id.starts_with("pi_") {
+        return Err(AppError::Stripe("err.refund_failed".to_string()));
+    }
+    let mut fields: Vec<(String, String)> = vec![
+        ("payment_intent".to_string(), intent_id.to_string()),
+        ("amount".to_string(), amount_cents.to_string()),
+    ];
+    let resp = http_client()
+        .post(format!("{}/v1/refunds", CONFIG.api_base))
+        .basic_auth(&CONFIG.secret_key, Option::<&str>::None)
+        .form(&fields)
+        .send()
+        .await?;
+    let status = resp.status();
+    let body: Value = resp.json().await?;
+    if !status.is_success() {
+        let msg = body
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(|m| m.as_str())
+            .unwrap_or("Stripe refund error");
+        return Err(AppError::Stripe(msg.to_string()));
+    }
+    body.get("id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .ok_or_else(|| AppError::Stripe("Липсва id на refund".to_string()))
+}

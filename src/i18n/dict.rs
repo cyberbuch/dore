@@ -639,6 +639,39 @@ translations! {
         bg: "Поръчката е създадена.",
         en: "Order created."
     },
+    "admin.integrations.api_title" => { bg: "REST API ключове", en: "REST API keys" },
+    "admin.integrations.api_hint" => {
+        bg: "Ключове за публичния REST API (/api/v1/products, /api/v1/orders) — за ERP и складови интеграции.",
+        en: "Keys for the public REST API (/api/v1/products, /api/v1/orders) — for ERP and warehouse integrations."
+    },
+    "admin.integrations.api_created_once" => {
+        bg: "Пълният ключ (показва се само веднъж — запазете го):",
+        en: "The full key (shown only once — save it):"
+    },
+    "admin.integrations.api_name" => { bg: "Име", en: "Name" },
+    "admin.integrations.api_create" => { bg: "Създай ключ", en: "Create key" },
+    "admin.integrations.api_prefix" => { bg: "Ключ", en: "Key" },
+    "admin.integrations.api_last_used" => { bg: "Последна употреба", en: "Last used" },
+    "admin.integrations.api_never" => { bg: "никога", en: "never" },
+    "admin.integrations.api_active" => { bg: "активен", en: "active" },
+    "admin.integrations.api_revoked" => { bg: "анулиран", en: "revoked" },
+    "admin.integrations.api_revoke" => { bg: "Анулирай", en: "Revoke" },
+    "admin.integrations.api_revoked_notice" => { bg: "Ключът е анулиран.", en: "Key revoked." },
+    "admin.integrations.wh_title" => { bg: "Изходящи webhooks", en: "Outgoing webhooks" },
+    "admin.integrations.wh_hint" => {
+        bg: "Signed POST (X-DoShop-Signature: sha256=…) при събития на поръчки — за ERP/склад.",
+        en: "Signed POST (X-DoShop-Signature: sha256=…) on order events — for ERP/warehouse."
+    },
+    "admin.integrations.wh_url" => { bg: "URL", en: "URL" },
+    "admin.integrations.wh_secret" => { bg: "Таен ключ (HMAC)", en: "Secret (HMAC)" },
+    "admin.integrations.wh_events" => { bg: "Събития", en: "Events" },
+    "admin.integrations.wh_saved" => { bg: "Webhook-ът е запазен.", en: "Webhook saved." },
+    "admin.integrations.wh_test_sent" => {
+        bg: "Тестовото събитие е на опашката.",
+        en: "Test event queued."
+    },
+    "admin.integrations.wh_test" => { bg: "Тест", en: "Test" },
+    "admin.integrations.wh_deleted" => { bg: "Webhook-ът е изтрит.", en: "Webhook deleted." },
     "err.too_many_items" => { bg: "Твърде много избрани елементи.", en: "Too many selected items." },
     "err.csv_empty" => { bg: "CSV файлът е празен.", en: "The CSV file is empty." },
     "err.csv_header" => { bg: "Липсва заглавен ред с code,name в CSV.", en: "CSV header must contain code,name." },

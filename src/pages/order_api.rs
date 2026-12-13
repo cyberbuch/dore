@@ -665,6 +665,8 @@ pub async fn place_order(
     )
     .await;
 
+    crate::server::webhooks::emit("order.created", &order_ident).await;
+
     Ok(order)
 }
 

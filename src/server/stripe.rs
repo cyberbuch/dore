@@ -317,6 +317,7 @@ async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result
         )
         .await;
     }
+    crate::server::webhooks::emit("order.paid", order_id).await;
     Ok(())
 }
 

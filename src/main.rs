@@ -232,6 +232,19 @@ async fn ensure_server_init() {
             }
         }
     });
+
+    // Фонов worker за изходящи webhooks: доставя опашката с HMAC подпис.
+    tokio::spawn(async {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+        loop {
+            tick.tick().await;
+            match server::webhooks::process_pending_deliveries(10).await {
+                Ok(n) if n > 0 => tracing::info!("webhooks delivered {} message(s)", n),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("webhook worker error: {}", e),
+            }
+        }
+    });
 }
 
 fn main() {
@@ -262,6 +275,13 @@ fn main() {
                 )
                 .route("/robots.txt", axum::routing::get(crate::server::robots_txt))
                 .route("/sitemap.xml", axum::routing::get(crate::server::sitemap_xml))
+                // Публичен REST API с API ключове (ROADMAP 2.2) — за ERP/склад.
+                .route("/api/v1/products", axum::routing::get(crate::server::rest::products))
+                .route("/api/v1/orders", axum::routing::get(crate::server::rest::orders))
+                .route(
+                    "/api/v1/orders/{id}",
+                    axum::routing::get(crate::server::rest::order_detail),
+                )
                 .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App)
                 // Снимките пътуват base64 в JSON — вдигаме лимита над 5 MB файл.
                 .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024));

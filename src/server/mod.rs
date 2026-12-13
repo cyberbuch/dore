@@ -5,8 +5,10 @@ pub mod notifier;
 pub mod pdf;
 pub mod r2;
 pub mod ratelimit;
+pub mod rest;
 pub mod session;
 pub mod stripe;
+pub mod webhooks;
 
 /// robots.txt за приложението (лендингът в site/ има свой).
 pub async fn robots_txt() -> impl axum::response::IntoResponse {

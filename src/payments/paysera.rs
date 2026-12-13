@@ -336,6 +336,7 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
         )
         .await;
     }
+    crate::server::webhooks::emit("order.paid", &order_id).await;
     Ok(())
 }
 

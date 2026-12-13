@@ -661,6 +661,19 @@ pub async fn set_order_status(
         }
     }
 
+    // Webhook събитие при реална смяна на статуса (ROADMAP 2.2).
+    if current.status != status {
+        let event = match status.as_str() {
+            "paid" => Some("order.paid"),
+            "cancelled" => Some("order.cancelled"),
+            "done" => Some("order.shipped"),
+            _ => None,
+        };
+        if let Some(ev) = event {
+            crate::server::webhooks::emit(ev, &id).await;
+        }
+    }
+
     crate::pages::order_api::load_order(&id)
         .await
         .map_err(ServerFnError::new)?
@@ -1156,6 +1169,7 @@ pub async fn econt_create_shipment(
     ))
     .await
     .map_err(ServerFnError::new)?;
+    crate::server::webhooks::emit("order.shipped", &order_id).await;
     Ok(shipment)
 }
 
@@ -1382,6 +1396,7 @@ pub async fn speedy_create_shipment(
     ))
     .await
     .map_err(ServerFnError::new)?;
+    crate::server::webhooks::emit("order.shipped", &order_id).await;
     Ok(shipment)
 }
 
@@ -1582,6 +1597,7 @@ pub async fn boxnow_create_shipment(
     ))
     .await
     .map_err(ServerFnError::new)?;
+    crate::server::webhooks::emit("order.shipped", &order_id).await;
     Ok(shipment)
 }
 
@@ -2821,7 +2837,7 @@ pub async fn admin_create_order(
              UPDATE product SET stock_quantity = stock_quantity - $qty \
                  WHERE id = type::thing($pid) AND stock_quantity >= $qty;\n\
              LET $after = type::thing($pid).stock_quantity;\n\
-             IF $after - $before != -$qty {{ THROW 'err.insufficient_stock'; }}\n\
+             IF $after - $before != -$qty {{ THROW 'err.insufficient_stock'; }};\n\
              CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
                  variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
              CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
@@ -2841,6 +2857,8 @@ pub async fn admin_create_order(
     crate::db::transaction(vec![script])
         .await
         .map_err(ServerFnError::new)?;
+
+    crate::server::webhooks::emit("order.created", &order_ident).await;
 
     crate::pages::order_api::load_order(&order_ident)
         .await

@@ -6,6 +6,7 @@ pub mod cart_api;
 pub mod cart_page;
 pub mod checkout;
 pub mod home;
+pub mod integrations_api;
 pub mod invoice_api;
 pub mod invoice_preview;
 pub mod legal;

@@ -41,7 +41,7 @@ pub async fn load_shop_settings() -> Result<ShopSettings, String> {
 }
 
 #[cfg(feature = "server")]
-fn upsert_setting(key: &str, value: &str) -> String {
+pub(crate) fn upsert_setting(key: &str, value: &str) -> String {
     format!(
         "UPSERT setting:{} SET key = {}, value = {}",
         key,

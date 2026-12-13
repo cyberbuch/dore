@@ -582,6 +582,86 @@ pub async fn admin_dashboard(token: String) -> Result<DashboardStats, ServerFnEr
     })
 }
 
+/// Настройки на Cloudflare R2 — пазят се в таблица `setting` и се
+/// редактират от админ панела (лентата за снимки не е env конфигурация).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct R2Settings {
+    pub account_id: String,
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    pub bucket: String,
+    pub public_base_url: String,
+    /// Празно = https://<account_id>.r2.cloudflarestorage.com
+    pub endpoint: String,
+}
+
+#[cfg(feature = "server")]
+pub async fn load_r2_settings() -> Result<R2Settings, String> {
+    use crate::db::query;
+
+    let rows = query("SELECT key, value FROM setting")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = R2Settings::default();
+    for v in rows.iter() {
+        let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+        let val = v.get("value").and_then(|x| x.as_str()).unwrap_or("");
+        match key {
+            "r2_account_id" => s.account_id = val.to_string(),
+            "r2_access_key_id" => s.access_key_id = val.to_string(),
+            "r2_secret_access_key" => s.secret_access_key = val.to_string(),
+            "r2_bucket" => s.bucket = val.to_string(),
+            "r2_public_base_url" => s.public_base_url = val.to_string(),
+            "r2_endpoint" => s.endpoint = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(s)
+}
+
+#[server]
+pub async fn get_r2_settings(token: String) -> Result<R2Settings, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    load_r2_settings().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn save_r2_settings(
+    token: String,
+    settings: R2Settings,
+) -> Result<R2Settings, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+
+    crate::server::guard::require_admin(&token).await?;
+
+    let filled = [
+        &settings.account_id,
+        &settings.access_key_id,
+        &settings.secret_access_key,
+        &settings.bucket,
+        &settings.public_base_url,
+    ]
+    .iter()
+    .filter(|v| !v.trim().is_empty())
+    .count();
+    if filled > 0 && filled < 5 {
+        return Err(ServerFnError::new("err.r2_incomplete"));
+    }
+
+    let statements = vec![
+        upsert_setting("r2_account_id", &settings.account_id),
+        upsert_setting("r2_access_key_id", &settings.access_key_id),
+        upsert_setting("r2_secret_access_key", &settings.secret_access_key),
+        upsert_setting("r2_bucket", &settings.bucket),
+        upsert_setting("r2_public_base_url", &settings.public_base_url),
+        upsert_setting("r2_endpoint", &settings.endpoint),
+    ];
+    crate::db::transaction_multi(statements)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(settings)
+}
+
 /// Качва продуктово изображение в Cloudflare R2 и връща публичния URL.
 #[server]
 pub async fn upload_product_image(

@@ -1,14 +1,12 @@
 //! Качване на продуктови изображения в Cloudflare R2 (S3 API, SigV4).
 //!
-//! Конфигурация само от средата — креденшълите никога не влизат в базата
-//! или в репото:
-//!   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET,
-//!   R2_PUBLIC_BASE_URL (публичен домейн / r2.dev на bucket-а),
-//!   R2_ENDPOINT (по избор — за MinIO/тестове; по подразбиране
-//!   https://<account>.r2.cloudflarestorage.com).
+//! Настройките (акаунт, ключове, bucket, публичен адрес) се редактират в
+//! админ панела → Настройки и се пазят в таблица `setting`; тук само се
+//! четат при всяко качване.
 
 #![cfg(feature = "server")]
 
+use crate::pages::admin_api::R2Settings;
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
@@ -24,17 +22,20 @@ struct R2Config {
 }
 
 impl R2Config {
-    fn from_env() -> Option<Self> {
-        dotenvy::dotenv().ok();
-        let account = var("R2_ACCOUNT_ID")?;
-        let access_key = var("R2_ACCESS_KEY_ID")?;
-        let secret_key = var("R2_SECRET_ACCESS_KEY")?;
-        let bucket = var("R2_BUCKET")?;
-        let public_base = var("R2_PUBLIC_BASE_URL")?;
-        let endpoint = var("R2_ENDPOINT")
-            .unwrap_or_else(|| format!("https://{}.r2.cloudflarestorage.com", account))
-            .trim_end_matches('/')
-            .to_string();
+    async fn load() -> Option<Self> {
+        let settings = crate::pages::admin_api::load_r2_settings().await.ok()?;
+        Self::from_settings(&settings)
+    }
+
+    fn from_settings(settings: &R2Settings) -> Option<Self> {
+        let account = non_empty(&settings.account_id)?;
+        let access_key = non_empty(&settings.access_key_id)?;
+        let secret_key = non_empty(&settings.secret_access_key)?;
+        let bucket = non_empty(&settings.bucket)?;
+        let public_base = non_empty(&settings.public_base_url)?;
+        let endpoint = non_empty(&settings.endpoint)
+            .unwrap_or_else(|| format!("https://{}.r2.cloudflarestorage.com", account));
+        let endpoint = endpoint.trim_end_matches('/').to_string();
         let authority = endpoint
             .split_once("://")
             .map(|(_, rest)| rest)
@@ -51,11 +52,13 @@ impl R2Config {
     }
 }
 
-fn var(name: &str) -> Option<String> {
-    std::env::var(name)
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
+fn non_empty(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 /// Качва изображение и връща публичния му URL. Грешките са ключове err.*.
@@ -71,7 +74,7 @@ pub async fn upload_product_image(
     if bytes.len() > MAX_IMAGE_BYTES {
         return Err("err.image_too_large");
     }
-    let config = R2Config::from_env().ok_or("err.r2_not_configured")?;
+    let config = R2Config::load().await.ok_or("err.r2_not_configured")?;
     let key = format!(
         "products/{}-{}.{}",
         crate::models::unix_now(),
@@ -260,6 +263,26 @@ mod tests {
             hex::encode(hmac_sha256(&key, string_to_sign.as_bytes())),
             "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"
         );
+    }
+
+    #[test]
+    fn config_requires_all_fields_and_defaults_endpoint() {
+        let settings = R2Settings {
+            account_id: "acc".into(),
+            access_key_id: "key".into(),
+            secret_access_key: "secret".into(),
+            bucket: "bucket".into(),
+            public_base_url: "https://cdn.example.com/".into(),
+            endpoint: String::new(),
+        };
+        let config = R2Config::from_settings(&settings).expect("конфигурация");
+        assert_eq!(config.endpoint, "https://acc.r2.cloudflarestorage.com");
+        assert_eq!(config.authority, "acc.r2.cloudflarestorage.com");
+        assert_eq!(config.public_base, "https://cdn.example.com");
+
+        let mut incomplete = settings;
+        incomplete.bucket = "  ".into();
+        assert!(R2Config::from_settings(&incomplete).is_none());
     }
 
     #[test]

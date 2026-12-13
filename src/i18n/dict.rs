@@ -116,8 +116,12 @@ translations! {
         en: "Upload to R2 failed. Please try again."
     },
     "err.r2_not_configured" => {
-        bg: "R2 не е конфигуриран (липсват R2_* променливи на средата).",
-        en: "R2 is not configured (missing R2_* environment variables)."
+        bg: "R2 не е конфигуриран — попълнете настройките в Админ → Настройки.",
+        en: "R2 is not configured — fill in the settings under Admin → Settings."
+    },
+    "err.r2_incomplete" => {
+        bg: "Попълнете всички R2 полета (или оставете всички празни).",
+        en: "Fill in all R2 fields (or leave them all empty)."
     },
 
     // Начална страница
@@ -497,6 +501,23 @@ translations! {
     "admin.settings.own_domain" => { bg: "Собствен домейн", en: "Own domain" },
     "admin.settings.platform" => { bg: "Онлайн платформа", en: "Online platform" },
     "admin.settings.saved" => { bg: "Настройките са запазени.", en: "Settings saved." },
+    "admin.settings.r2_title" => { bg: "Cloudflare R2 — снимки", en: "Cloudflare R2 — images" },
+    "admin.settings.r2_hint" => {
+        bg: "Стойностите се пазят в базата и се използват от сървъра при качване на продуктови изображения. Оставете всички полета празни, за да изключите качването.",
+        en: "Values are stored in the database and used by the server when uploading product images. Leave all fields empty to disable uploads."
+    },
+    "admin.settings.r2_account" => { bg: "Account ID", en: "Account ID" },
+    "admin.settings.r2_access" => { bg: "Access Key ID", en: "Access Key ID" },
+    "admin.settings.r2_secret" => { bg: "Secret Access Key", en: "Secret Access Key" },
+    "admin.settings.r2_bucket" => { bg: "Bucket", en: "Bucket" },
+    "admin.settings.r2_public" => {
+        bg: "Публичен адрес на bucket-а (Public Base URL)",
+        en: "Public bucket URL (Public Base URL)"
+    },
+    "admin.settings.r2_endpoint" => {
+        bg: "Endpoint (по избор — за MinIO)",
+        en: "Endpoint (optional — for MinIO)"
+    },
 
     // Рецензии
     "reviews.title" => { bg: "Рецензии", en: "Reviews" },

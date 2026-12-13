@@ -122,14 +122,12 @@ docker compose logs -f doshop
 | `STRIPE_API_BASE` | `https://api.stripe.com` | за тестове със stripe-mock |
 | `PUBLIC_BASE_URL` | `http://127.0.0.1:8091` | success/cancel URL след плащане |
 | `SMTP_HOST` / `SMTP_PORT` / `EMAIL_FROM` | — | Транзакционна поща |
-| `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | — | Cloudflare R2 — качване на продуктови снимки (SigV4) |
-| `R2_BUCKET` | — | име на R2 bucket-а |
-| `R2_PUBLIC_BASE_URL` | — | публичен адрес на bucket-а (`https://pub-….r2.dev` или собствен домейн) |
-| `R2_ENDPOINT` | `https://<account>.r2.cloudflarestorage.com` | по избор — MinIO/тестове |
 
+Cloudflare R2 (качване на продуктови снимки) не се настройва чрез средата:
+Account ID, Access Key ID, Secret Access Key, bucket и публичен адрес се
+въвеждат в **Админ → Настройки** и се пазят в таблица `setting` на базата.
 R2 не таксува трафик (egress), затова снимките се сервират директно от
-публичния адрес на bucket-а. Креденшълите се задават само чрез средата —
-никога в базата или репото.
+публичния адрес на bucket-а. Полето Endpoint е по избор (за MinIO).
 
 ## Теми и преводи
 

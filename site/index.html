@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>DoShop — онлайн магазин, който работи за вас</title>
-    <meta name="description" content="DoShop — електронен магазин с Dioxus и SurrealDB: български и английски език, светла и тъмна тема, плащания с Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow.">
+    <meta name="description" content="DoShop — електронен магазин с Dioxus 0.7 и SurrealDB: български и английски език, светла и тъмна тема, плащания с Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow, фактури и одиторски файл към НАП.">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -12,6 +12,9 @@
         <div class="wrap header-inner">
             <div class="brand">DoShop</div>
             <nav class="header-nav">
+                <a class="ghost" href="#flow" data-i18n="nav_flow">Поток</a>
+                <a class="ghost" href="#admin" data-i18n="nav_admin">Админ</a>
+                <a class="ghost" href="#plugins" data-i18n="nav_plugins">Плъгини</a>
                 <button class="ghost" id="lang-toggle" type="button">EN</button>
                 <button class="ghost" id="theme-toggle" type="button" aria-label="Тема">◑</button>
                 <a class="btn small" href="https://github.com/cyberbuch/dore" rel="noopener">GitHub</a>
@@ -30,9 +33,31 @@
                 </p>
                 <div class="hero-actions">
                     <a class="btn" href="https://github.com/cyberbuch/dore" rel="noopener" data-i18n="cta_github">Виж проекта</a>
-                    <a class="btn secondary" href="#features" data-i18n="cta_features">Какво включва</a>
+                    <a class="btn secondary" href="#flow" data-i18n="cta_features">Какво включва</a>
                 </div>
             </div>
+        </section>
+
+        <section class="wrap" id="flow">
+            <h2 data-i18n="flow_title">Поток на поръчката</h2>
+            <ol class="steps">
+                <li>
+                    <strong data-i18n="flow_1_t">Каталог и количка</strong>
+                    <span data-i18n="flow_1">Продукти по категории, търсене и филтри; количката се пази в браузъра.</span>
+                </li>
+                <li>
+                    <strong data-i18n="flow_2_t">Поръчка и адрес</strong>
+                    <span data-i18n="flow_2">Плащане по карта (Stripe / Paysera / Airwallex) с резервация на наличността.</span>
+                </li>
+                <li>
+                    <strong data-i18n="flow_3_t">Доставка</strong>
+                    <span data-i18n="flow_3">Товарителница при Еконт, Speedy или BoxNow с номер за проследяване и статус.</span>
+                </li>
+                <li>
+                    <strong data-i18n="flow_4_t">Фактура и НАП</strong>
+                    <span data-i18n="flow_4">Фактура с ЕИК/ДДС номер и одиторски XML файл по Наредба Н-18.</span>
+                </li>
+            </ol>
         </section>
 
         <section class="wrap" id="features">
@@ -65,14 +90,105 @@
             </div>
         </section>
 
-        <section class="wrap">
-            <h2 data-i18n="stack_title">Технологии</h2>
+        <section class="wrap" id="admin">
+            <h2 data-i18n="admin_title">Контролен панел</h2>
+            <p data-i18n="admin_lead">Администраторът управлява целия магазин от един панел:</p>
             <ul class="stack">
-                <li>Dioxus 0.7 fullstack (Rust)</li>
-                <li>SurrealDB с миграции</li>
-                <li>Server functions и SSR</li>
-                <li>Едно binary, Docker образ</li>
+                <li data-i18n="admin_1">Табло с показатели — поръчки, приходи, ниски наличности, последни поръчки.</li>
+                <li data-i18n="admin_2">Продукти, категории и купони; снимките се качват в Cloudflare R2.</li>
+                <li data-i18n="admin_3">Поръчки със смяна на статус, куриерски товарителници, статус и отказ.</li>
+                <li data-i18n="admin_4">Настройки на куриерите, плащанията, пощата и OSS — всичко в базата.</li>
+                <li data-i18n="admin_5">Генератор на одиторски XML файл за НАП и справка по държави за OSS.</li>
             </ul>
+        </section>
+
+        <section class="wrap" id="plugins">
+            <h2 data-i18n="plugins_title">Плъгини</h2>
+            <p data-i18n="plugins_lead">Всички външни интеграции са плъгини, които се включват по желание:</p>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th data-i18n="th_plugin">Плъгин</th>
+                            <th data-i18n="th_type">Тип</th>
+                            <th data-i18n="th_details">Детайли</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Stripe</td>
+                            <td data-i18n="type_pay">Плащане</td>
+                            <td data-i18n="p_stripe">Checkout (хоствана страница), webhook с подпис, валута евро.</td>
+                        </tr>
+                        <tr>
+                            <td>Paysera</td>
+                            <td data-i18n="type_pay">Плащане</td>
+                            <td data-i18n="p_paysera">Checkout Classic: карти и банкови връзки, callback със статус, тестов режим.</td>
+                        </tr>
+                        <tr>
+                            <td>Airwallex</td>
+                            <td data-i18n="type_pay">Плащане</td>
+                            <td data-i18n="p_airwallex">Payment Links, пясъчница и продукция.</td>
+                        </tr>
+                        <tr>
+                            <td>Еконт</td>
+                            <td data-i18n="type_ship">Доставка</td>
+                            <td data-i18n="p_econt">XML API — товарителница, статус, отказ; тестова и продукционна среда.</td>
+                        </tr>
+                        <tr>
+                            <td>Speedy</td>
+                            <td data-i18n="type_ship">Доставка</td>
+                            <td data-i18n="p_speedy">JSON API — товарителница, статус по пратка, отказ.</td>
+                        </tr>
+                        <tr>
+                            <td>BoxNow</td>
+                            <td data-i18n="type_ship">Доставка</td>
+                            <td data-i18n="p_boxnow">Шкафове — заявка за доставка, отказ; статус по webhook.</td>
+                        </tr>
+                        <tr>
+                            <td>OSS (VIES)</td>
+                            <td data-i18n="type_tax">Данъчен</td>
+                            <td data-i18n="p_oss">Продажби извън България, VIES валидация, нулево ДДС за ЕС фирми.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="wrap" id="fiscal">
+            <h2 data-i18n="fiscal_title">Фискалност, ДДС и валута</h2>
+            <div class="grid">
+                <article class="card">
+                    <h3 data-i18n="f_nap_t">Одиторски файл за НАП</h3>
+                    <p data-i18n="f_nap">По Наредба Н-18 електронният магазин подава XML дневник — отделно от физическия касов апарат.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_inv_t">Фактури с ЕИК</h3>
+                    <p data-i18n="f_inv">Юридически лица въвеждат име, ЕИК (с контролна цифра) и данъчен номер при ДДС; физическите лица остават с поръчка.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_eur_t">Валута — евро</h3>
+                    <p data-i18n="f_eur">България е в еврозоната от 2026 г. — цените са в евро, без конвертиране.</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="wrap" id="stack">
+            <h2 data-i18n="stack_title">Технологии и стартиране</h2>
+            <ul class="stack">
+                <li>Dioxus 0.7 fullstack (Rust) — едно приложение за клиент и сървър</li>
+                <li>SurrealDB с миграции в <code>migrations/*.surql</code></li>
+                <li>Server functions, SSR и резервации в транзакции</li>
+                <li>Docker образ и docker compose за внедряване</li>
+            </ul>
+            <pre class="code"><code># локално
+./start.sh
+
+# или с Docker
+docker compose up -d --build</code></pre>
+            <p class="muted" data-i18n="stack_note">
+                Приложението работи на порт 8091, SurrealDB на 8002. Ключовете на Stripe, Paysera и пощата се задават в средата или в админ панела.
+            </p>
         </section>
     </main>
 

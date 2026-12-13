@@ -23,7 +23,10 @@ pub fn Profile() -> Element {
     }
 
     rsx! {
-        div { class: "page-head", h1 { {i18n::t("profile.title")} } }
+        div { class: "page-head",
+            h1 { {i18n::t("profile.title")} }
+            Link { to: "/settings/notifications", class: "btn btn-ghost btn-sm", style: "margin-left: 12px;", {i18n::t("notifications.title")} }
+        }
         div { class: "profile-layout",
             div { class: "profile-main",
                 ChangePasswordCard {}

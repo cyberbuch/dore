@@ -1,0 +1,315 @@
+#![cfg(feature = "server")]
+
+//! Известия по събития на поръчки: outbox опашка + worker с retry.
+//! Email каналът е Alibaba Direct Mail SMTP за региона Германия
+//! (Франкфурт, smtpdm-eu-central-1.aliyuncs.com, порт 465 SSL); без
+//! конфигурация — само лог канал.
+
+use crate::db::query;
+use crate::db_helpers::sq;
+use crate::error::{AppError, Result};
+use crate::models::{NotificationEvent, CHANNEL_EMAIL, CHANNEL_LOG};
+use serde_json::Value;
+use std::env;
+use std::sync::LazyLock;
+
+pub struct SmtpConfig {
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub password: String,
+    pub from: String,
+}
+
+static SMTP: LazyLock<SmtpConfig> = LazyLock::new(|| {
+    dotenvy::dotenv().ok();
+    SmtpConfig {
+        host: env::var("SMTP_HOST")
+            .unwrap_or_else(|_| "smtpdm-eu-central-1.aliyuncs.com".to_string()),
+        port: env::var("SMTP_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(465),
+        user: env::var("SMTP_USER").unwrap_or_default(),
+        password: env::var("SMTP_PASSWORD").unwrap_or_default(),
+        from: env::var("EMAIL_FROM").unwrap_or_else(|_| "no-reply@doshop.local".to_string()),
+    }
+});
+
+pub fn smtp_configured() -> bool {
+    !SMTP.user.is_empty() && !SMTP.password.is_empty()
+}
+
+fn event_from(v: &Value) -> Option<NotificationEvent> {
+    Some(NotificationEvent {
+        id: v.get("id")?.as_str()?.to_string(),
+        event_type: v.get("event_type").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        user_id: v.get("user_id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        user_email: v
+            .get("user_email")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        channel: v.get("channel").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        status: v.get("status").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        attempts: v.get("attempts").and_then(|x| x.as_i64()).unwrap_or(0),
+        next_attempt: v
+            .get("next_attempt")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        payload: v.get("payload").and_then(|x| x.as_str()).unwrap_or("{}").to_string(),
+        created_at: v
+            .get("created_at")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+    })
+}
+
+/// Проверява предпочитанието на потребителя. По подразбиране каналът е
+/// включен, освен ако изрично е изключен.
+async fn channel_enabled(user_id: &str, event_type: &str, channel: &str) -> Result<bool> {
+    let rows = query(&format!(
+        "SELECT enabled FROM preference WHERE user_id = type::thing({}) \
+         AND event_type = {} AND channel = {} LIMIT 1",
+        sq(user_id),
+        sq(event_type),
+        sq(channel)
+    ))
+    .await?;
+    Ok(match rows.first() {
+        Some(v) => v.get("enabled").and_then(|x| x.as_bool()).unwrap_or(true),
+        None => true,
+    })
+}
+
+/// Поставя събитие в опашката — по един ред за всеки канал според
+/// предпочитанията на получателя.
+pub async fn push_event(
+    user_id: &str,
+    user_email: &str,
+    event_type: &str,
+    payload: Value,
+) -> Result<()> {
+    let payload_json = payload.to_string();
+    let email_on = channel_enabled(user_id, event_type, CHANNEL_EMAIL).await?;
+    let log_on = channel_enabled(user_id, event_type, CHANNEL_LOG).await?;
+
+    let mut channels: Vec<&str> = Vec::new();
+    if log_on {
+        channels.push(CHANNEL_LOG);
+    }
+    if email_on {
+        if smtp_configured() {
+            channels.push(CHANNEL_EMAIL);
+        } else if !log_on {
+            // Без SMTP падаме към лога, но само ако той не е вече включен —
+            // иначе бихме записали дублиран ред.
+            channels.push(CHANNEL_LOG);
+        }
+    }
+
+    for channel in channels {
+        query(&format!(
+            "CREATE notification_event SET event_type = {}, user_id = type::thing({}), \
+             user_email = {}, channel = {}, status = 'pending', attempts = 0, \
+             next_attempt = time::now(), payload = {}",
+            sq(event_type),
+            sq(user_id),
+            sq(user_email),
+            sq(channel),
+            sq(&payload_json)
+        ))
+        .await?;
+    }
+    Ok(())
+}
+
+/// Удобен вход за събития по поръчки: намира имейла на потребителя и
+/// поставя събитието в опашката. Неуспехът е само предупреждение —
+/// известията не трябва да чупят бизнес потока.
+pub async fn push_order_event(user_id: &str, event_type: &str, payload: Value) {
+    let email = match crate::server::guard::load_user(user_id).await {
+        Ok(u) => u.email,
+        Err(e) => {
+            tracing::warn!("notify: cannot load user {}: {}", user_id, e);
+            return;
+        }
+    };
+    if let Err(e) = push_event(user_id, &email, event_type, payload).await {
+        tracing::warn!("notify: push_event failed: {}", e);
+    }
+}
+
+/// Изгражда тема и текст на писмо за събитие (чисти данни — тестваемо).
+pub fn build_email(event_type: &str, payload: &Value) -> (String, String) {
+    let code = payload.get("code").and_then(|x| x.as_str()).unwrap_or("");
+    let total = payload.get("total").and_then(|x| x.as_str()).unwrap_or("");
+    let subject = match event_type {
+        crate::models::EVENT_ORDER_CREATED => format!("DoShop: поръчка {} е приета", code),
+        crate::models::EVENT_ORDER_PAID => format!("DoShop: поръчка {} е платена", code),
+        crate::models::EVENT_ORDER_CANCELLED => format!("DoShop: поръчка {} е анулирана", code),
+        other => format!("DoShop: {}", other),
+    };
+    let body = match event_type {
+        crate::models::EVENT_ORDER_CREATED => format!(
+            "Здравейте,\n\nПоръчка {} е приета на стойност {}.\n\nБлагодарим, че пазарувате от DoShop!\n",
+            code, total
+        ),
+        crate::models::EVENT_ORDER_PAID => format!(
+            "Здравейте,\n\nПлащането за поръчка {} е получено ({}).\n\nБлагодарим!\n",
+            code, total
+        ),
+        crate::models::EVENT_ORDER_CANCELLED => format!(
+            "Здравейте,\n\nПоръчка {} е анулирана.\n\nАко имате въпроси, свържете се с нас.\n",
+            code
+        ),
+        other => format!("Събитие: {}\n", other),
+    };
+    (subject, body)
+}
+
+/// Изпраща писмо чрез Alibaba Direct Mail SMTP (SMTPS/465 по подразбиране).
+async fn send_email(to: &str, subject: &str, body: &str) -> Result<()> {
+    use lettre::transport::smtp::authentication::Credentials;
+    use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+
+    if !smtp_configured() {
+        return Err(AppError::Auth("err.smtp_not_configured".to_string()));
+    }
+
+    let from: lettre::message::Mailbox = SMTP
+        .from
+        .parse()
+        .map_err(|_| AppError::Validation("err.smtp_from_invalid".to_string()))?;
+    let recipient: lettre::message::Mailbox = to
+        .parse()
+        .map_err(|_| AppError::Validation("err.email_invalid".to_string()))?;
+    let message = Message::builder()
+        .from(from)
+        .to(recipient)
+        .subject(subject)
+        .body(body.to_string())
+        .map_err(|_| AppError::Validation("err.smtp_from_invalid".to_string()))?;
+
+    let credentials = Credentials::new(SMTP.user.clone(), SMTP.password.clone());
+    let mailer: AsyncSmtpTransport<Tokio1Executor> =
+        AsyncSmtpTransport::<Tokio1Executor>::relay(&SMTP.host)
+            .map_err(|e| AppError::Stripe(format!("smtp transport: {}", e)))?
+            .port(SMTP.port)
+            .credentials(credentials)
+            .build();
+
+    mailer
+        .send(message)
+        .await
+        .map_err(|e| AppError::Stripe(format!("smtp send: {}", e)))?;
+    Ok(())
+}
+
+const MAX_ATTEMPTS: i64 = 5;
+
+/// Обработва едно събитие от опашката.
+async fn process_event(ev: &NotificationEvent) -> Result<bool> {
+    let payload: Value =
+        serde_json::from_str(&ev.payload).unwrap_or(Value::Object(Default::default()));
+
+    let (subject, body) = build_email(&ev.event_type, &payload);
+    let outcome: std::result::Result<(), String> = match ev.channel.as_str() {
+        CHANNEL_EMAIL => match send_email(&ev.user_email, &subject, &body).await {
+            Ok(()) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
+        CHANNEL_LOG => {
+            tracing::info!("notify log {}: {} {}", ev.user_email, subject, body.replace('\n', " "));
+            Ok(())
+        }
+        other => Err(format!("неизвестен канал {}", other)),
+    };
+
+    match outcome {
+        Ok(()) => {
+            query(&format!(
+                "UPDATE notification_event SET status = 'sent' WHERE id = type::thing({})",
+                sq(&ev.id)
+            ))
+            .await?;
+            Ok(true)
+        }
+        Err(err) => {
+            let attempts = ev.attempts + 1;
+            if attempts >= MAX_ATTEMPTS {
+                query(&format!(
+                    "UPDATE notification_event SET status = 'dead', attempts = {} WHERE id = type::thing({})",
+                    attempts,
+                    sq(&ev.id)
+                ))
+                .await?;
+                query(&format!(
+                    "CREATE dead_letter SET event_type = {}, user_email = {}, payload = {}, last_error = {}",
+                    sq(&ev.event_type),
+                    sq(&ev.user_email),
+                    sq(&ev.payload),
+                    sq(&err)
+                ))
+                .await?;
+                tracing::warn!("notification {} dead: {}", ev.id, err);
+            } else {
+                query(&format!(
+                    "UPDATE notification_event SET attempts = {}, next_attempt = time::now() + 5m WHERE id = type::thing({})",
+                    attempts,
+                    sq(&ev.id)
+                ))
+                .await?;
+                tracing::warn!("notification {} attempt {} failed: {}", ev.id, attempts, err);
+            }
+            Ok(false)
+        }
+    }
+}
+
+/// Обработва чакащите известия (извиква се от фоновия tick).
+pub async fn process_pending_notifications(batch: i64) -> Result<usize> {
+    let rows = query(&format!(
+        "SELECT * FROM notification_event WHERE status = 'pending' AND next_attempt <= time::now() \
+         ORDER BY created_at ASC LIMIT {}",
+        batch
+    ))
+    .await?;
+
+    let mut done = 0;
+    for v in rows.iter() {
+        if let Some(ev) = event_from(v) {
+            if process_event(&ev).await.unwrap_or(false) {
+                done += 1;
+            }
+        }
+    }
+    Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{EVENT_ORDER_CANCELLED, EVENT_ORDER_CREATED, EVENT_ORDER_PAID};
+
+    fn payload() -> Value {
+        serde_json::json!({"code": "SO261212AB1CD", "total": "29.99 €"})
+    }
+
+    #[test]
+    fn build_email_each_event() {
+        for event in [EVENT_ORDER_CREATED, EVENT_ORDER_PAID, EVENT_ORDER_CANCELLED] {
+            let (subject, body) = build_email(event, &payload());
+            assert!(subject.contains("SO261212AB1CD"), "тема за {event}");
+            assert!(!body.is_empty(), "тяло за {event}");
+        }
+    }
+
+    #[test]
+    fn build_email_unknown_event_is_safe() {
+        let (subject, body) = build_email("weird_event", &payload());
+        assert!(subject.contains("weird_event"));
+        assert!(!body.is_empty());
+    }
+}

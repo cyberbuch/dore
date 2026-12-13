@@ -394,6 +394,49 @@ pub fn vat_split(gross_cents: i64, rate: f64) -> (i64, i64) {
     (net, gross_cents - net)
 }
 
+// ---------- Известия ----------
+
+pub const EVENT_ORDER_CREATED: &str = "order_created";
+pub const EVENT_ORDER_PAID: &str = "order_paid";
+pub const EVENT_ORDER_CANCELLED: &str = "order_cancelled";
+pub const CHANNEL_EMAIL: &str = "email";
+pub const CHANNEL_LOG: &str = "log";
+
+/// Всички известни събития (за формата с предпочитания).
+pub const ALL_EVENTS: &[(&str, &str)] = &[
+    (EVENT_ORDER_CREATED, "notifications.event_created"),
+    (EVENT_ORDER_PAID, "notifications.event_paid"),
+    (EVENT_ORDER_CANCELLED, "notifications.event_cancelled"),
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Preference {
+    pub id: String,
+    pub user_id: String,
+    pub event_type: String,
+    pub channel: String,
+    pub enabled: bool,
+}
+
+/// Ред от опашката с известия (outbox).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct NotificationEvent {
+    pub id: String,
+    pub event_type: String,
+    pub user_id: String,
+    pub user_email: String,
+    pub channel: String,
+    /// pending | sent | dead
+    pub status: String,
+    pub attempts: i64,
+    pub next_attempt: String,
+    /// Снимка на данните за събитието (JSON).
+    pub payload: String,
+    pub created_at: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct Coupon {

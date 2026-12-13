@@ -35,6 +35,7 @@ use pages::orders::Orders;
 use pages::payment::Payment;
 use pages::product_detail::ProductDetail;
 use pages::profile::Profile;
+use pages::settings_notifications::NotificationSettings;
 use pages::products::Products;
 
 #[derive(Clone, Routable, Debug, PartialEq)]
@@ -60,6 +61,8 @@ pub enum Route {
     InvoicePreview { id: String },
     #[route("/profile")]
     Profile {},
+    #[route("/settings/notifications")]
+    NotificationSettings {},
     #[route("/admin/products")]
     AdminProducts {},
     #[route("/admin/categories")]
@@ -186,6 +189,19 @@ async fn ensure_server_init() {
                 }
                 Ok(_) => {}
                 Err(e) => tracing::warn!("sweeper error: {}", e),
+            }
+        }
+    });
+
+    // Фонов worker за известия: изпраща чакащите писма от опашката.
+    tokio::spawn(async {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+        loop {
+            tick.tick().await;
+            match server::notifier::process_pending_notifications(50).await {
+                Ok(n) if n > 0 => tracing::info!("notifier sent {} message(s)", n),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("notifier error: {}", e),
             }
         }
     });

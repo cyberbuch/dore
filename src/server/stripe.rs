@@ -283,6 +283,18 @@ async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result
         Ok(None) => {}
         Err(e) => tracing::warn!("auto invoice failed for {}: {}", order_id, e),
     }
+
+    if let Ok(Some(o)) = crate::pages::order_api::load_order(order_id).await {
+        crate::server::notifier::push_order_event(
+            &o.user_id,
+            crate::models::EVENT_ORDER_PAID,
+            serde_json::json!({
+                "code": o.code.clone(),
+                "total": format!("{:.2} €", crate::models::from_cents(o.final_cents)),
+            }),
+        )
+        .await;
+    }
     Ok(())
 }
 

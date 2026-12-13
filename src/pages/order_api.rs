@@ -420,10 +420,22 @@ pub async fn place_order(
         .await
         .map_err(ServerFnError::new)?;
 
-    load_order(&order_ident)
+    let order = load_order(&order_ident)
         .await
         .map_err(ServerFnError::new)?
-        .ok_or_else(|| ServerFnError::new("err.generic"))
+        .ok_or_else(|| ServerFnError::new("err.generic"))?;
+
+    crate::server::notifier::push_order_event(
+        &order.user_id,
+        crate::models::EVENT_ORDER_CREATED,
+        serde_json::json!({
+            "code": order.code.clone(),
+            "total": format!("{:.2} €", crate::models::from_cents(order.final_cents)),
+        }),
+    )
+    .await;
+
+    Ok(order)
 }
 
 /// Почиства изтекли резервации: връща наличността, отменя чакащите плащане

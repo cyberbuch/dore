@@ -416,6 +416,29 @@ translations! {
     "nap.generate" => { bg: "Генерирай", en: "Generate" },
     "nap.download" => { bg: "Изтегли XML", en: "Download XML" },
     "nap.orders_found" => { bg: "Включени поръчки", en: "Orders included" },
+
+    // Известия
+    "notifications.title" => { bg: "Известия", en: "Notifications" },
+    "notifications.hint" => {
+        bg: "Изберете как да получавате известия при събития по поръчките. По подразбиране всички канали са включени.",
+        en: "Choose how to receive order event notifications. All channels are enabled by default."
+    },
+    "notifications.event" => { bg: "Събитие", en: "Event" },
+    "notifications.email" => { bg: "Имейл", en: "Email" },
+    "notifications.log" => { bg: "Лог", en: "Log" },
+    "notifications.saved" => { bg: "Предпочитанията са запазени.", en: "Preferences saved." },
+    "notifications.event_created" => { bg: "Поръчката е приета", en: "Order placed" },
+    "notifications.event_paid" => { bg: "Поръчката е платена", en: "Order paid" },
+    "notifications.event_cancelled" => { bg: "Поръчката е анулирана", en: "Order cancelled" },
+    "err.smtp_not_configured" => {
+        bg: "SMTP не е конфигуриран — писмата се записват само в лога.",
+        en: "SMTP is not configured — messages are logged only."
+    },
+    "err.smtp_from_invalid" => {
+        bg: "Невалиден адрес на подателя (EMAIL_FROM).",
+        en: "Invalid sender address (EMAIL_FROM)."
+    },
+    "err.email_invalid" => { bg: "Невалиден имейл адрес.", en: "Invalid email address." },
     "admin.settings.title" => { bg: "Настройки на магазина", en: "Shop settings" },
     "admin.settings.hint" => {
         bg: "Данните на продавача се ползват във фактурите и НАП файловете.",

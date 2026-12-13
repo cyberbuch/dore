@@ -347,6 +347,16 @@ pub async fn cancel_order(token: String, id: String) -> Result<Order, ServerFnEr
         .await
         .map_err(ServerFnError::new)?;
 
+    crate::server::notifier::push_order_event(
+        &uid,
+        crate::models::EVENT_ORDER_CANCELLED,
+        serde_json::json!({
+            "code": order.code.clone(),
+            "total": format!("{:.2} €", crate::models::from_cents(order.final_cents)),
+        }),
+    )
+    .await;
+
     crate::pages::order_api::load_order(&order.id)
         .await
         .map_err(ServerFnError::new)?

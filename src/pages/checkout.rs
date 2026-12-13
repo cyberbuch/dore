@@ -328,7 +328,7 @@ pub fn Checkout() -> Element {
                         };
                         let lines: Vec<OrderLineReq> = cart_items()
                             .into_iter()
-                            .map(|i| OrderLineReq { product_id: i.product_id, quantity: i.quantity })
+                            .map(|i| OrderLineReq { product_id: i.product_id, quantity: i.quantity, variant_id: i.variant_id.clone() })
                             .collect();
                         let code = preview().as_ref().map(|p| p.code.clone());
                         let token = crate::auth::sess_token();

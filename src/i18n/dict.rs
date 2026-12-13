@@ -364,6 +364,8 @@ translations! {
     "catalog.stock.out" => { bg: "Изчерпано", en: "Out of stock" },
     "catalog.add" => { bg: "В количката", en: "Add to cart" },
     "product.label_title" => { bg: "Етикет и спецификация", en: "Label & specifications" },
+    "product.variant" => { bg: "Вариант", en: "Variant" },
+    "product.variant_out" => { bg: "Изчерпан", en: "Out of stock" },
 
     // Навигация/количка
     "nav.cart" => { bg: "Количка", en: "Cart" },
@@ -543,6 +545,15 @@ translations! {
     "admin.products.price" => { bg: "Цена", en: "Price" },
     "admin.products.price_eur" => { bg: "Цена (€)", en: "Price (€)" },
     "admin.products.stock" => { bg: "Наличност", en: "Stock" },
+    "admin.products.variants" => { bg: "Варианти (размер/цвят)", en: "Variants (size/color)" },
+    "admin.products.variants_hint" => {
+        bg: "Празно = продуктът няма варианти. Цената е незадължителна — празно наследява цената на продукта.",
+        en: "Empty = no variants. Price is optional — empty inherits the product price."
+    },
+    "admin.products.variant_name" => { bg: "Име (42, XL…)", en: "Name (42, XL…)" },
+    "admin.products.variant_price" => { bg: "Цена €", en: "Price €" },
+    "admin.products.variant_stock" => { bg: "Наличност", en: "Stock" },
+    "admin.products.add_variant" => { bg: "+ Добави вариант", en: "+ Add variant" },
     "admin.products.category" => { bg: "Категория", en: "Category" },
     "admin.products.active" => { bg: "Активен", en: "Active" },
     "admin.products.images" => { bg: "Изображения", en: "Images" },

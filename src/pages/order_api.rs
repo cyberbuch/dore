@@ -214,6 +214,7 @@ async fn load_lines(order_id: &str) -> Result<Vec<OrderLine>, String> {
                 product_id: v.get("product_id")?.as_str()?.to_string(),
                 quantity: v.get("quantity").and_then(|x| x.as_i64()).unwrap_or(0),
                 unit_price_cents: v.get("unit_price_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+                variant_id: v.get("variant_id").and_then(|x| x.as_str()).map(|s| s.to_string()),
                 product: None,
             })
         })
@@ -419,7 +420,7 @@ pub async fn place_order(
         if l.quantity < 1 {
             return Err(ServerFnError::new("err.invalid_quantity"));
         }
-        if let Some(existing) = merged.iter_mut().find(|e| e.product_id == l.product_id) {
+        if let Some(existing) = merged.iter_mut().find(|e| e.product_id == l.product_id && e.variant_id == l.variant_id) {
             existing.quantity += l.quantity;
         } else {
             merged.push(l);
@@ -436,10 +437,47 @@ pub async fn place_order(
         }
     }
 
-    let total_cents: i64 = merged
+    // Варианти: зареждаме ги и цената става variant.price_cents или на продукта.
+    let vids: Vec<String> = merged
         .iter()
-        .map(|l| products.get(&l.product_id).unwrap().price_cents * l.quantity)
-        .sum();
+        .filter_map(|l| l.variant_id.clone())
+        .collect();
+    let mut variants_map: HashMap<String, (String, Option<i64>, i64, i64)> = HashMap::new();
+    if !vids.is_empty() {
+        let vrows = query(&format!(
+            "SELECT * FROM variant WHERE id IN [{}]",
+            vids.iter().map(|id| format!("type::thing({})", sq(id))).collect::<Vec<_>>().join(", ")
+        ))
+        .await
+        .map_err(ServerFnError::new)?;
+        for v in vrows.iter() {
+            let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let pid = v.get("product_id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let price = v.get("price_cents").and_then(|x| x.as_i64());
+            let stock = v.get("stock_quantity").and_then(|x| x.as_i64()).unwrap_or(0);
+            let reserved = v.get("reserved_quantity").and_then(|x| x.as_i64()).unwrap_or(0);
+            variants_map.insert(crate::models::record_key(&id).to_string(), (pid, price, stock, reserved));
+        }
+    }
+    for l in merged.iter() {
+        if let Some(vid) = &l.variant_id {
+            let key = crate::models::record_key(vid).to_string();
+            match variants_map.get(&key) {
+                Some((pid, _, _, _)) if crate::models::record_key(pid) == crate::models::record_key(&l.product_id) => {}
+                _ => return Err(ServerFnError::new("err.product_not_found")),
+            }
+        }
+    }
+    let line_price = |l: &OrderLineReq| -> i64 {
+        if let Some(vid) = &l.variant_id {
+            let key = crate::models::record_key(vid).to_string();
+            if let Some((_, price, _, _)) = variants_map.get(&key) {
+                return price.unwrap_or_else(|| products.get(&l.product_id).unwrap().price_cents);
+            }
+        }
+        products.get(&l.product_id).unwrap().price_cents
+    };
+    let total_cents: i64 = merged.iter().map(|l| line_price(l) * l.quantity).sum();
 
     // Купонът се валидира преди транзакцията (за читав ключ на грешка),
     // а броячът се инкрементира в транзакцията.
@@ -485,8 +523,17 @@ pub async fn place_order(
         avail_map.insert(crate::models::record_key(&id).to_string(), (stock - reserved).max(0));
     }
     for l in merged.iter() {
-        let key = crate::models::record_key(&l.product_id).to_string();
-        let available = avail_map.get(&key).copied().unwrap_or(0);
+        let available = if let Some(vid) = &l.variant_id {
+            variants_map
+                .get(crate::models::record_key(vid))
+                .map(|(_, _, stock, reserved)| (stock - reserved).max(0))
+                .unwrap_or(0)
+        } else {
+            avail_map
+                .get(crate::models::record_key(&l.product_id))
+                .copied()
+                .unwrap_or(0)
+        };
         if available < l.quantity {
             return Err(ServerFnError::new("err.insufficient_stock"));
         }
@@ -497,8 +544,9 @@ pub async fn place_order(
         .map(|l| {
             serde_json::json!({
                 "id": l.product_id,
+                "vid": l.variant_id,
                 "qty": l.quantity,
-                "price": products.get(&l.product_id).unwrap().price_cents,
+                "price": line_price(l),
             })
         })
         .collect();
@@ -530,16 +578,31 @@ pub async fn place_order(
          created_at = time::now(), terms_accepted_at = time::now();\n\
          FOR $line IN $lines {{\n\
              LET $pid = $line.id;\n\
+             LET $vid = $line.vid;\n\
              LET $qty = $line.qty;\n\
-             LET $before = type::thing($pid).reserved_quantity;\n\
-             UPDATE product SET reserved_quantity = reserved_quantity + $qty \
-                 WHERE id = type::thing($pid) AND stock_quantity - reserved_quantity >= $qty;\n\
-             LET $after = type::thing($pid).reserved_quantity;\n\
-             IF $after - $before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
-             CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
-                 quantity = $qty, unit_price_cents = $line.price;\n\
-             CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
-                 quantity = $qty, status = 'active', expires_at = time::now() + {}s;\n\
+             IF $vid != NONE {{\n\
+                 LET $before = type::thing($vid).reserved_quantity;\n\
+                 UPDATE variant SET reserved_quantity = reserved_quantity + $qty \
+                     WHERE id = type::thing($vid) AND stock_quantity - reserved_quantity >= $qty;\n\
+                 LET $after = type::thing($vid).reserved_quantity;\n\
+                 IF $after - $before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
+                 CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
+                     variant_id = type::thing($vid), quantity = $qty, unit_price_cents = $line.price;\n\
+                 CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
+                     variant_id = type::thing($vid), quantity = $qty, status = 'active', \
+                     expires_at = time::now() + {}s;\n\
+             }} ELSE {{\n\
+                 LET $before = type::thing($pid).reserved_quantity;\n\
+                 UPDATE product SET reserved_quantity = reserved_quantity + $qty \
+                     WHERE id = type::thing($pid) AND stock_quantity - reserved_quantity >= $qty;\n\
+                 LET $after = type::thing($pid).reserved_quantity;\n\
+                 IF $after - $before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
+                 CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
+                     variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
+                 CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
+                     variant_id = NONE, quantity = $qty, status = 'active', \
+                     expires_at = time::now() + {}s;\n\
+             }};\n\
          }};\n",
         sq(&uid),
         lines_json,
@@ -556,6 +619,7 @@ pub async fn place_order(
         buyer_sql,
         vies_valid_sql,
         vies_name_sql,
+        RESERVATION_TTL_SECS,
         RESERVATION_TTL_SECS,
     );
 
@@ -619,7 +683,7 @@ pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::erro
     ))
     .await?;
 
-    let mut by_order: BTreeMap<String, Vec<(String, i64)>> = BTreeMap::new();
+    let mut by_order: BTreeMap<String, Vec<(String, Option<String>, i64)>> = BTreeMap::new();
     for v in rows.iter() {
         let oid = v
             .get("order_id")
@@ -631,11 +695,15 @@ pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::erro
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string();
+        let vid = v
+            .get("variant_id")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string());
         let qty = v.get("quantity").and_then(|x| x.as_i64()).unwrap_or(0);
         if oid.is_empty() || pid.is_empty() {
             continue;
         }
-        by_order.entry(oid).or_default().push((pid, qty));
+        by_order.entry(oid).or_default().push((pid, vid, qty));
     }
 
     let mut released = 0usize;
@@ -657,14 +725,23 @@ pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::erro
         }
 
         let mut statements: Vec<String> = Vec::new();
-        for (pid, qty) in items.iter() {
-            statements.push(format!(
-                "UPDATE product SET reserved_quantity = reserved_quantity - {} \
-                 WHERE id = type::thing({}) AND reserved_quantity >= {}",
-                qty,
-                sq(pid),
-                qty
-            ));
+        for (pid, vid, qty) in items.iter() {
+            match vid {
+                Some(vid) => statements.push(format!(
+                    "UPDATE variant SET reserved_quantity = reserved_quantity - {} \
+                     WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                    qty,
+                    sq(vid),
+                    qty
+                )),
+                None => statements.push(format!(
+                    "UPDATE product SET reserved_quantity = reserved_quantity - {} \
+                     WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                    qty,
+                    sq(pid),
+                    qty
+                )),
+            }
         }
         statements.push(format!(
             "UPDATE stock_reservation SET status = 'released' WHERE order_id = type::thing({}) \

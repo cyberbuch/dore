@@ -55,13 +55,18 @@ pub async fn get_product(id: String) -> Result<Option<Product>, ServerFnError> {
             .await
             .map_err(ServerFnError::new)?
     } else {
-        query(&format!(
-            "SELECT * FROM product WHERE code = {} OR id = type::thing({}) LIMIT 1",
-            sq(&id),
-            sq(&format!("product:{}", id))
-        ))
-        .await
-        .map_err(ServerFnError::new)?
+        // Fallback към record id — само ако id е „чист“ ключ (без тирета и др.);
+        // иначе type::thing('product:MS-M1') не се парсва.
+        let sql = if id.chars().all(|c| c.is_alphanumeric()) {
+            format!(
+                "SELECT * FROM product WHERE code = {} OR id = type::thing({}) LIMIT 1",
+                sq(&id),
+                sq(&format!("product:{}", id))
+            )
+        } else {
+            format!("SELECT * FROM product WHERE code = {} LIMIT 1", sq(&id))
+        };
+        query(&sql).await.map_err(ServerFnError::new)?
     };
 
     let value = match rows.first() {
@@ -92,7 +97,44 @@ pub async fn get_product(id: String) -> Result<Option<Product>, ServerFnError> {
         None => None,
     };
 
-    Ok(Product::from_value(&value, category))
+    let mut product = match Product::from_value(&value, category) {
+        Some(p) => p,
+        None => return Ok(None),
+    };
+    // Варианти (размер/цвят) — зареждат се отделно от таблица variant.
+    if let Ok(vrows) = query(&format!(
+        "SELECT * FROM variant WHERE product_id = type::thing({}) ORDER BY name ASC",
+        sq(&product.id)
+    ))
+    .await
+    {
+        product.variants = vrows
+            .iter()
+            .filter_map(|v| {
+                Some(crate::models::ProductVariant {
+                    id: v.get("id")?.as_str()?.to_string(),
+                    product_id: v
+                        .get("product_id")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    sku: v
+                        .get("sku")
+                        .and_then(|x| x.as_str())
+                        .map(|s| s.to_string()),
+                    price_cents: v.get("price_cents").and_then(|x| x.as_i64()),
+                    stock_quantity: v.get("stock_quantity").and_then(|x| x.as_i64()).unwrap_or(0),
+                    reserved_quantity: v
+                        .get("reserved_quantity")
+                        .and_then(|x| x.as_i64())
+                        .unwrap_or(0),
+                })
+            })
+            .collect();
+    }
+
+    Ok(Some(product))
 }
 
 #[server]

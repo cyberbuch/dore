@@ -65,45 +65,57 @@ pub fn subtotal_cents() -> i64 {
 #[allow(clippy::too_many_arguments)]
 pub fn add_to_cart(
     product_id: String,
+    product_code: String,
     name: String,
     price: f64,
     images: Vec<String>,
     stock_quantity: i64,
     quantity: i64,
+    variant_id: Option<String>,
+    variant_name: Option<String>,
 ) {
     let mut items = cart_items();
-    if let Some(existing) = items.iter_mut().find(|i| i.product_id == product_id) {
+    // Един и същ продукт с різни варианти = отделни редове.
+    if let Some(existing) = items
+        .iter_mut()
+        .find(|i| i.product_id == product_id && i.variant_id == variant_id)
+    {
         existing.quantity += quantity;
         existing.name = name;
         existing.price = price;
         existing.images = images;
         existing.stock_quantity = stock_quantity;
+        existing.variant_name = variant_name;
     } else {
         items.push(CartItem {
             product_id,
+            product_code,
             quantity,
             name,
             price,
             images,
             stock_quantity,
+            variant_id,
+            variant_name,
         });
     }
     update(items);
 }
 
-pub fn set_quantity(product_id: &str, quantity: i64) {
+pub fn set_quantity(product_id: &str, variant_id: Option<&str>, quantity: i64) {
     let mut items = cart_items();
+    let matches = |i: &CartItem| i.product_id == product_id && i.variant_id.as_deref() == variant_id;
     if quantity <= 0 {
-        items.retain(|i| i.product_id != product_id);
-    } else if let Some(item) = items.iter_mut().find(|i| i.product_id == product_id) {
+        items.retain(|i| !matches(i));
+    } else if let Some(item) = items.iter_mut().find(|i| matches(i)) {
         item.quantity = quantity;
     }
     update(items);
 }
 
-pub fn remove(product_id: &str) {
+pub fn remove(product_id: &str, variant_id: Option<&str>) {
     let mut items = cart_items();
-    items.retain(|i| i.product_id != product_id);
+    items.retain(|i| !(i.product_id == product_id && i.variant_id.as_deref() == variant_id));
     update(items);
 }
 

@@ -102,6 +102,9 @@ pub struct Product {
     pub reserved_quantity: i64,
     pub images: Vec<String>,
     pub category_id: Option<String>,
+    /// Варианти — попълва се при четене (get_product), не се пази в product.
+    #[serde(default)]
+    pub variants: Vec<ProductVariant>,
     pub avg_rating: f64,
     pub review_count: i64,
     /// ДДС ставка в проценти (по подразбиране 20).
@@ -283,6 +286,7 @@ impl Product {
             seo_keywords_bg: opt(v, "seo_keywords_bg"),
             seo_keywords_en: opt(v, "seo_keywords_en"),
             label_data: opt(v, "label_data"),
+            variants: Vec::new(),
             category,
         })
     }
@@ -367,10 +371,42 @@ pub const ORDER_STATUS_PAYMENT_FAILED: &str = "payment_failed";
 #[serde(default)]
 pub struct CartItem {
     pub product_id: String,
+    /// Slug (code) за линка — празен за стари записи.
+    pub product_code: String,
     pub quantity: i64,
     pub name: String,
     pub price: f64,
     pub images: Vec<String>,
+    pub stock_quantity: i64,
+    /// Вариант (размер/цвят), ако продуктът има варианти.
+    pub variant_id: Option<String>,
+    pub variant_name: Option<String>,
+}
+
+/// Вариант на продукт — запис в таблица `variant` (с отделна наличност).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct ProductVariant {
+    pub id: String,
+    pub product_id: String,
+    /// Име на варианта — „42“, „XL“, „Червен“.
+    pub name: String,
+    pub sku: Option<String>,
+    /// Цена в стотинки; None = наследява цената на продукта.
+    pub price_cents: Option<i64>,
+    pub stock_quantity: i64,
+    pub reserved_quantity: i64,
+}
+
+/// Вход за вариант от админ формата.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct VariantInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub sku: Option<String>,
+    /// Цена в стотинки; None = наследява цената на продукта.
+    pub price_cents: Option<i64>,
     pub stock_quantity: i64,
 }
 
@@ -391,6 +427,8 @@ pub struct AddressSnapshot {
 pub struct OrderLineReq {
     pub product_id: String,
     pub quantity: i64,
+    /// Вариант, ако продуктът има варианти.
+    pub variant_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -400,6 +438,8 @@ pub struct OrderLine {
     pub quantity: i64,
     /// Единична цена в стотинки към момента на поръчката.
     pub unit_price_cents: i64,
+    /// Вариант, ако е поръчан такъв.
+    pub variant_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub product: Option<Product>,
 }

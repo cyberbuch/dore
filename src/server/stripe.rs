@@ -217,9 +217,9 @@ pub async fn create_checkout_session(order: &Order) -> std::result::Result<Creat
     })
 }
 
-async fn active_reservations(order_id: &str) -> Result<Vec<(String, String, i64)>> {
+async fn active_reservations(order_id: &str) -> Result<Vec<(String, String, Option<String>, i64)>> {
     let rows = query(&format!(
-        "SELECT id, product_id, quantity FROM stock_reservation \
+        "SELECT id, product_id, variant_id, quantity FROM stock_reservation \
          WHERE order_id = type::thing({}) AND status = 'active'",
         sq(order_id)
     ))
@@ -230,6 +230,7 @@ async fn active_reservations(order_id: &str) -> Result<Vec<(String, String, i64)
             Some((
                 v.get("id")?.as_str()?.to_string(),
                 v.get("product_id")?.as_str()?.to_string(),
+                v.get("variant_id").and_then(|x| x.as_str()).map(|s| s.to_string()),
                 v.get("quantity").and_then(|q| q.as_i64()).unwrap_or(0),
             ))
         })
@@ -270,16 +271,19 @@ async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result
             sq(order_id)
         ),
     ];
-    for (res_id, pid, qty) in reservations.iter() {
-        statements.push(format!(
-            "UPDATE product SET stock_quantity = stock_quantity - {}, reserved_quantity = reserved_quantity - {} \
-             WHERE id = type::thing({}) AND reserved_quantity >= {} AND stock_quantity >= {}",
-            qty,
-            qty,
-            sq(pid),
-            qty,
-            qty
-        ));
+    for (res_id, pid, vid, qty) in reservations.iter() {
+        match vid {
+            Some(vid) => statements.push(format!(
+                "UPDATE variant SET stock_quantity = stock_quantity - {}, reserved_quantity = reserved_quantity - {} \
+                 WHERE id = type::thing({}) AND reserved_quantity >= {} AND stock_quantity >= {}",
+                qty, qty, sq(vid), qty, qty
+            )),
+            None => statements.push(format!(
+                "UPDATE product SET stock_quantity = stock_quantity - {}, reserved_quantity = reserved_quantity - {} \
+                 WHERE id = type::thing({}) AND reserved_quantity >= {} AND stock_quantity >= {}",
+                qty, qty, sq(pid), qty, qty
+            )),
+        }
         statements.push(format!(
             "UPDATE stock_reservation SET status = 'committed' WHERE id = type::thing({})",
             sq(res_id)
@@ -332,14 +336,19 @@ async fn mark_failed(order_id: &str, intent_id: &str) -> Result<()> {
             sq(order_id)
         ),
     ];
-    for (res_id, pid, qty) in reservations.iter() {
-        statements.push(format!(
-            "UPDATE product SET reserved_quantity = reserved_quantity - {} \
-             WHERE id = type::thing({}) AND reserved_quantity >= {}",
-            qty,
-            sq(pid),
-            qty
-        ));
+    for (res_id, pid, vid, qty) in reservations.iter() {
+        match vid {
+            Some(vid) => statements.push(format!(
+                "UPDATE variant SET reserved_quantity = reserved_quantity - {} \
+                 WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                qty, sq(vid), qty
+            )),
+            None => statements.push(format!(
+                "UPDATE product SET reserved_quantity = reserved_quantity - {} \
+                 WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                qty, sq(pid), qty
+            )),
+        }
         statements.push(format!(
             "UPDATE stock_reservation SET status = 'released' WHERE id = type::thing({})",
             sq(res_id)

@@ -83,16 +83,20 @@ fn CartLineRow(item: CartItem) -> Element {
                 }
             }
             div { class: "cart-line-info",
-                Link { to: "/products/{item.product_id}", class: "cart-line-name", "{item.name}" }
+                Link { to: "/products/{item.product_code}", class: "cart-line-name", "{item.name}" }
                 div { class: "muted small",
                     {i18n::money(item.price)} " " {i18n::t("cart.each")}
+                    if let Some(vn) = &item.variant_name {
+                        " · " span { class: "badge badge-info", "{vn}" }
+                    }
                 }
                 div { class: "qty-control qty-control-sm",
                     button {
                         class: "icon-btn",
                         onclick: {
                             let pid = item.product_id.clone();
-                            move |_| cart::set_quantity(&pid, item.quantity - 1)
+                            let vid = item.variant_id.clone();
+                            move |_| cart::set_quantity(&pid, vid.as_deref(), item.quantity - 1)
                         },
                         "−"
                     }
@@ -101,7 +105,8 @@ fn CartLineRow(item: CartItem) -> Element {
                         class: "icon-btn",
                         onclick: {
                             let pid = item.product_id.clone();
-                            move |_| cart::set_quantity(&pid, item.quantity + 1)
+                            let vid = item.variant_id.clone();
+                            move |_| cart::set_quantity(&pid, vid.as_deref(), item.quantity + 1)
                         },
                         "+"
                     }
@@ -113,7 +118,8 @@ fn CartLineRow(item: CartItem) -> Element {
                     class: "btn btn-ghost btn-sm",
                     onclick: {
                         let pid = item.product_id.clone();
-                        move |_| cart::remove(&pid)
+                        let vid = item.variant_id.clone();
+                        move |_| cart::remove(&pid, vid.as_deref())
                     },
                     {i18n::t("cart.remove")}
                 }

@@ -766,3 +766,18 @@ select.input { appearance: auto; }
 }
 .consent-text { margin: 0; font-size: 0.85rem; }
 .consent-actions { display: flex; gap: 8px; }
+
+/* Варианти на продукт */
+.variant-picker { margin-top: 14px; }
+.variant-options { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.variant-btn {
+    padding: 6px 14px;
+    border: 1px solid var(--border, #d8d8d8);
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+.variant-btn.active { border-color: var(--primary, #2f6fed); background: rgba(47, 111, 237, 0.08); font-weight: 600; }
+.variant-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.variant-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }

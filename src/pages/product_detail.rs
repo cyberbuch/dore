@@ -9,6 +9,7 @@ pub fn ProductDetail(id: String) -> Element {
     i18n::subscribe();
     crate::auth::subscribe_user();
     let mut selected = use_signal(|| 0usize);
+    let mut selected_variant = use_signal(|| 0usize);
     let mut qty = use_signal(|| 1i64);
     // id идва като prop от маршрута; за да може футурата да се рестартира
     // при навигация към друг продукт, го мечем в сигнал.
@@ -44,6 +45,29 @@ pub fn ProductDetail(id: String) -> Element {
                 let name = p.name_for(locale).to_string();
                 let code = p.code.clone();
                 let description = p.description_for(locale).to_string();
+                // Варианти (размер/цвят): при наличие — цена и наличност идват
+                // от избрания вариант.
+                let variants = p.variants.clone();
+                let has_variants = !variants.is_empty();
+                let sel_idx = if has_variants {
+                    selected_variant().min(variants.len().saturating_sub(1))
+                } else {
+                    0
+                };
+                let (eff_price_cents, eff_stock, eff_reserved, sel_vid, sel_vname) = if has_variants {
+                    let v = &variants[sel_idx];
+                    (
+                        v.price_cents.unwrap_or(p.price_cents),
+                        v.stock_quantity,
+                        v.reserved_quantity,
+                        Some(v.id.clone()),
+                        Some(v.name.clone()),
+                    )
+                } else {
+                    (p.price_cents, p.stock_quantity, p.reserved_quantity, None, None)
+                };
+                let available = crate::models::available_stock(eff_stock, eff_reserved);
+                let display_price = crate::models::from_cents(eff_price_cents);
                 let gallery_main = images
                     .get(selected())
                     .cloned()
@@ -65,7 +89,6 @@ pub fn ProductDetail(id: String) -> Element {
                     });
                 let seo_kw = p.seo_keywords(locale).unwrap_or_default().to_string();
                 let page_url = format!("https://doshop.sbs/products/{}", p.code);
-                let available = crate::models::available_stock(p.stock_quantity, p.reserved_quantity);
                 // JSON-LD за rich snippets в Google (Product + Offer + Rating).
                 let json_ld = {
                     let rating = if p.review_count > 0 {
@@ -88,7 +111,7 @@ pub fn ProductDetail(id: String) -> Element {
                         "offers": {
                             "@type": "Offer",
                             "url": page_url,
-                            "price": format!("{:.2}", p.price),
+                            "price": format!("{:.2}", display_price),
                             "priceCurrency": "EUR",
                             "availability": if available > 0 {
                                 "https://schema.org/InStock"
@@ -163,7 +186,7 @@ pub fn ProductDetail(id: String) -> Element {
                                     "{p.avg_rating:.1} (" "{p.review_count}" " " {i18n::t("catalog.reviews_unit")} ")"
                                 }
                             }
-                            div { class: "product-price-lg", "{i18n::money(p.price)}" }
+                            div { class: "product-price-lg", "{i18n::money(display_price)}" }
                             p { class: "product-description",
                                 if description.trim().is_empty() {
                                     {i18n::t("catalog.no_description")}
@@ -172,16 +195,33 @@ pub fn ProductDetail(id: String) -> Element {
                                 }
                             }
                             div { class: "product-meta",
-                                StockBadge { stock_quantity: p.stock_quantity, reserved_quantity: p.reserved_quantity, show_count: true }
+                                StockBadge { stock_quantity: eff_stock, reserved_quantity: eff_reserved, show_count: true }
                                 span { class: "muted small", "SKU: " "{code}" }
                             }
+                            if has_variants {
+                                div { class: "variant-picker",
+                                    span { class: "label", {i18n::t("product.variant")} }
+                                    div { class: "variant-options",
+                                        for (idx, v) in variants.iter().enumerate() {
+                                            button {
+                                                key: "{v.id}",
+                                                class: if idx == sel_idx { "variant-btn active" } else { "variant-btn" },
+                                                disabled: crate::models::available_stock(v.stock_quantity, v.reserved_quantity) == 0,
+                                                title: if crate::models::available_stock(v.stock_quantity, v.reserved_quantity) == 0 { i18n::t("product.variant_out").to_string() } else { String::new() },
+                                                onclick: move |_| { selected_variant.set(idx); qty.set(1); },
+                                                "{v.name}"
+                                                if v.price_cents.is_some() && v.price_cents != Some(p.price_cents) {
+                                                    span { class: "muted small", " (" "{i18n::money(crate::models::from_cents(v.price_cents.unwrap_or(0)))}" ")" }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             {
-                                let available = crate::models::available_stock(p.stock_quantity, p.reserved_quantity);
                                 let pid = p.id.clone();
                                 let pname = name.clone();
-                                let pprice = p.price;
                                 let pimages = images.clone();
-                                let pstock = p.stock_quantity;
                                 rsx! {
                                     div { class: "product-buy",
                                         div { class: "qty-control",
@@ -204,8 +244,9 @@ pub fn ProductDetail(id: String) -> Element {
                                             disabled: available == 0,
                                             onclick: move |_| {
                                                 crate::cart::add_to_cart(
-                                                    pid.clone(), pname.clone(), pprice,
-                                                    pimages.clone(), pstock, qty(),
+                                                    pid.clone(), code.clone(), pname.clone(), display_price,
+                                                    pimages.clone(), eff_stock, qty(),
+                                                    sel_vid.clone(), sel_vname.clone(),
                                                 );
                                             },
                                             {i18n::t("catalog.add")}

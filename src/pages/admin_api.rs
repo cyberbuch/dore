@@ -122,6 +122,7 @@ pub struct ProductSettings {
 }
 
 #[server]
+#[allow(clippy::too_many_arguments)]
 pub async fn save_product(
     token: String,
     id: Option<String>,
@@ -134,6 +135,7 @@ pub async fn save_product(
     category_id: Option<String>,
     active: bool,
     settings: ProductSettings,
+    variants: Vec<crate::models::VariantInput>,
 ) -> Result<Product, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::{sq, sq_opt};
@@ -196,9 +198,115 @@ pub async fn save_product(
         .map_err(ServerFnError::new)?
     };
 
+    // Варианти: upsert — премахнатите се трият, съществуващите се обновяват
+    // (reserved_quantity се пази), новите се създават.
+    if let Some(product_id) = rows
+        .first()
+        .and_then(|v| v.get("id"))
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
+    {
+        if !product_id.is_empty() {
+            let keep_ids: Vec<String> = variants
+                .iter()
+                .filter_map(|v| v.id.clone().filter(|i| !i.is_empty()))
+                .collect();
+            let existing = query(&format!(
+                "SELECT id FROM variant WHERE product_id = type::thing({})",
+                sq(&product_id)
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+            for v in existing.iter() {
+                if let Some(vid) = v.get("id").and_then(|x| x.as_str()) {
+                    if !keep_ids.iter().any(|k| k == vid) {
+                        let _ = query(&format!("DELETE type::thing({})", sq(vid))).await;
+                    }
+                }
+            }
+            for v in variants.iter() {
+                let vname = v.name.trim();
+                if vname.is_empty() {
+                    continue;
+                }
+                let price_sql = match v.price_cents {
+                    Some(p) => p.to_string(),
+                    None => "NONE".to_string(),
+                };
+                let sku_sql = sq_opt(&v.sku);
+                match &v.id {
+                    Some(vid) if !vid.is_empty() => {
+                        query(&format!(
+                            "UPDATE variant SET name = {}, sku = {}, price_cents = {}, stock_quantity = {} \\
+                             WHERE id = type::thing({})",
+                            sq(vname),
+                            sku_sql,
+                            price_sql,
+                            v.stock_quantity.max(0),
+                            sq(vid)
+                        ))
+                        .await
+                        .map_err(ServerFnError::new)?;
+                    }
+                    _ => {
+                        query(&format!(
+                            "CREATE variant SET product_id = type::thing({}), name = {}, sku = {}, \\
+                             price_cents = {}, stock_quantity = {}, reserved_quantity = 0",
+                            sq(&product_id),
+                            sq(vname),
+                            sku_sql,
+                            price_sql,
+                            v.stock_quantity.max(0)
+                        ))
+                        .await
+                        .map_err(ServerFnError::new)?;
+                    }
+                }
+            }
+        }
+    }
+
     rows.first()
         .and_then(product_from)
         .ok_or_else(|| ServerFnError::new("err.generic"))
+}
+
+/// Варианти на продукт (само за админ).
+#[server]
+pub async fn list_variants(
+    token: String,
+    product_id: String,
+) -> Result<Vec<crate::models::ProductVariant>, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+    crate::server::guard::require_admin(&token).await?;
+    let rows = query(&format!(
+        "SELECT * FROM variant WHERE product_id = type::thing({}) ORDER BY name ASC",
+        sq(&product_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(rows
+        .iter()
+        .filter_map(|v| {
+            Some(crate::models::ProductVariant {
+                id: v.get("id")?.as_str()?.to_string(),
+                product_id: v
+                    .get("product_id")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                name: v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                sku: v.get("sku").and_then(|x| x.as_str()).map(|s| s.to_string()),
+                price_cents: v.get("price_cents").and_then(|x| x.as_i64()),
+                stock_quantity: v.get("stock_quantity").and_then(|x| x.as_i64()).unwrap_or(0),
+                reserved_quantity: v
+                    .get("reserved_quantity")
+                    .and_then(|x| x.as_i64())
+                    .unwrap_or(0),
+            })
+        })
+        .collect())
 }
 
 #[server]

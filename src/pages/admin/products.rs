@@ -5,7 +5,7 @@ use crate::models::{Category, Product, ROLE_ADMIN};
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
     add_product_stock, admin_list_products, ai_generate_seo, ai_translate_product,
-    ai_extract_label, delete_product, save_product, upload_product_image, ProductSettings,
+    ai_extract_label, delete_product, list_variants, save_product, upload_product_image, ProductSettings,
 };
 use crate::pages::catalog_api::list_categories;
 use dioxus::prelude::*;
@@ -51,6 +51,15 @@ pub fn AdminProducts() -> Element {
     let mut f_seo_kw_en = use_signal(String::new);
     let mut ai_busy = use_signal(|| false);
     let mut ai_info = use_signal(String::new);
+    #[derive(Clone, Default)]
+    struct VariantRow {
+        id: String,
+        name: String,
+        sku: String,
+        price: String,
+        stock: String,
+    }
+    let mut f_variants = use_signal(Vec::<VariantRow>::new);
     let mut f_label_kind = use_signal(|| "food".to_string());
     let mut f_label_lang = use_signal(|| "bg".to_string());
     let mut f_label_json = use_signal(String::new);
@@ -91,6 +100,7 @@ pub fn AdminProducts() -> Element {
                     f_seo_kw_bg.set(String::new()); f_seo_kw_en.set(String::new());
                     f_label_json.set(String::new());
                     f_category.set(String::new()); f_active.set(true);
+                    f_variants.set(Vec::new());
                     editing.set(None); modal_open.set(true);
                 },
                 {i18n::t("admin.new")}
@@ -181,6 +191,21 @@ pub fn AdminProducts() -> Element {
                                                             f_active.set(prod.active);
                                                             editing.set(Some(prod.clone()));
                                                             modal_open.set(true);
+                                                            let token = crate::auth::sess_token();
+                                                            let pid = prod.id.clone();
+                                                            spawn(async move {
+                                                                if let Ok(vs) = list_variants(token, pid).await {
+                                                                    f_variants.set(vs.into_iter().map(|v| VariantRow {
+                                                                        id: v.id,
+                                                                        name: v.name,
+                                                                        sku: v.sku.unwrap_or_default(),
+                                                                        price: v.price_cents
+                                                                            .map(|c| format!("{:.2}", crate::models::from_cents(c)))
+                                                                            .unwrap_or_default(),
+                                                                        stock: v.stock_quantity.to_string(),
+                                                                    }).collect());
+                                                                }
+                                                            });
                                                         }
                                                     },
                                                     {i18n::t("common.edit")}
@@ -215,6 +240,48 @@ pub fn AdminProducts() -> Element {
                 admin_field { label: i18n::t("admin.products.code"), value: f_code }
                 admin_field { label: i18n::t("admin.products.price_eur"), value: f_price }
                 admin_field { label: i18n::t("admin.products.stock"), value: f_stock }
+                div { class: "form-group",
+                    label { class: "label", {i18n::t("admin.products.variants")} }
+                    p { class: "hint", {i18n::t("admin.products.variants_hint")} }
+                    for (idx, row) in f_variants().iter().enumerate() {
+                        div { class: "variant-row", key: "{idx}",
+                            input {
+                                class: "input", style: "max-width: 160px;",
+                                placeholder: i18n::t("admin.products.variant_name"),
+                                value: "{row.name}",
+                                oninput: move |e| { let mut v = f_variants(); if idx < v.len() { v[idx].name = e.value(); } f_variants.set(v); }
+                            }
+                            input {
+                                class: "input", style: "max-width: 120px;",
+                                placeholder: "SKU",
+                                value: "{row.sku}",
+                                oninput: move |e| { let mut v = f_variants(); if idx < v.len() { v[idx].sku = e.value(); } f_variants.set(v); }
+                            }
+                            input {
+                                class: "input", style: "max-width: 100px;",
+                                placeholder: i18n::t("admin.products.variant_price"),
+                                value: "{row.price}",
+                                oninput: move |e| { let mut v = f_variants(); if idx < v.len() { v[idx].price = e.value(); } f_variants.set(v); }
+                            }
+                            input {
+                                class: "input", style: "max-width: 90px;",
+                                placeholder: i18n::t("admin.products.variant_stock"),
+                                value: "{row.stock}",
+                                oninput: move |e| { let mut v = f_variants(); if idx < v.len() { v[idx].stock = e.value(); } f_variants.set(v); }
+                            }
+                            button {
+                                class: "btn btn-ghost btn-sm",
+                                onclick: move |_| { let mut v = f_variants(); if idx < v.len() { v.remove(idx); } f_variants.set(v); },
+                                "×"
+                            }
+                        }
+                    }
+                    button {
+                        class: "btn btn-secondary btn-sm",
+                        onclick: move |_| { let mut v = f_variants(); v.push(VariantRow::default()); f_variants.set(v); },
+                        {i18n::t("admin.products.add_variant")}
+                    }
+                }
             }
             div { class: "form-group",
                 label { class: "label", {i18n::t("admin.products.category")} }
@@ -566,11 +633,31 @@ pub fn AdminProducts() -> Element {
                                 seo_keywords_en: opt(f_seo_kw_en()),
                                 label_data: opt(f_label_json()),
                             };
+                            let variants: Vec<crate::models::VariantInput> = f_variants()
+                                .iter()
+                                .filter(|r| !r.name.trim().is_empty())
+                                .map(|r| {
+                                    let price_cents = if r.price.trim().is_empty() {
+                                        None
+                                    } else {
+                                        Some(crate::models::to_cents(
+                                            r.price.trim().replace(',', ".").parse::<f64>().unwrap_or(0.0),
+                                        ))
+                                    };
+                                    crate::models::VariantInput {
+                                        id: if r.id.is_empty() { None } else { Some(r.id.clone()) },
+                                        name: r.name.trim().to_string(),
+                                        sku: if r.sku.trim().is_empty() { None } else { Some(r.sku.trim().to_string()) },
+                                        price_cents,
+                                        stock_quantity: r.stock.trim().parse::<i64>().unwrap_or(0),
+                                    }
+                                })
+                                .collect();
                             let result = save_product(
                                 token, eid, f_name(), f_code(), f_desc(),
                                 price_cents, stock, images,
                                 if cat.is_empty() { None } else { Some(cat) },
-                                f_active(), settings,
+                                f_active(), settings, variants,
                             ).await;
                             busy.set(false);
                             match result {

@@ -168,6 +168,7 @@ pub fn ProductCard(product: Product) -> Element {
 
     let available = available_stock(product.stock_quantity, product.reserved_quantity);
     let pid = product.id.clone();
+    let pcode = product.code.clone();
     let locale = crate::i18n::locale();
     let pname = product.name_for(locale).to_string();
     let pprice = product.price;
@@ -203,7 +204,7 @@ pub fn ProductCard(product: Product) -> Element {
                     class: "btn btn-primary btn-sm product-add",
                     disabled: available == 0,
                     onclick: move |_| {
-                        crate::cart::add_to_cart(pid.clone(), pname.clone(), pprice, pimages.clone(), pstock, 1);
+                        crate::cart::add_to_cart(pid.clone(), pcode.clone(), pname.clone(), pprice, pimages.clone(), pstock, 1, None, None);
                     },
                     {i18n::t("catalog.add")}
                 }

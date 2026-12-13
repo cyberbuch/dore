@@ -14,7 +14,7 @@
 
 ---
 
-## Фаза 0 — Конверсия и съответствие (P0) — ✅ ГОТОВА (0.1–0.4; 0.5 варианти остава)
+## Фаза 0 — Конверсия и съответствие (P0) — ✅ ГОТОВА (0.1–0.5)
 
 | # | Задача | Файлове | Приемане | Усилие |
 |---|--------|---------|----------|--------|
@@ -22,7 +22,7 @@
 | 0.2 ✅ | **Slug URL-ове** `/products/{code}` + 301 от стария id; sitemap.xml на приложението | `src/main.rs` (маршрути), `src/pages/catalog_api.rs`, `src/components/catalog.rs`, нов `sitemap` server fn | линковете са `/products/MS-M1`, старите id-та работят | S |
 | 0.3 ✅ | **SEO**: JSON-LD `Product` (име, цена, наличност, рейтинг) на страницата на продукта | `src/pages/product_detail.rs` (`document::Meta`/`script type=application/ld+json`) | rich snippet в Google Rich Results test | S |
 | 0.4 ✅ | **Cookie consent банер** + чекбокс T&C/privacy при checkout + страници `/terms`, `/privacy` | нов `src/components/consent.rs`, маршрути в `main.rs`, ключове в `i18n/dict.rs` | банерът се пази в localStorage; чекбоксът е задължителен | S |
-| 0.5 | **Варианти на продукт v1**: 1 ниво опции (напр. размер/цвят) със собствен stock и цена | `src/models.rs` (`ProductVariant`), `admin/products.rs`, `catalog_api.rs`, `order_api.rs` (резервация per вариант) | продукт с 3 размера има отделни наличности; поръчка заключва правилния вариант | L |
+| 0.5 ✅ | **Варианти на продукт v1**: 1 ниво опции (напр. размер/цвят) със собствен stock и цена | `src/models.rs` (`ProductVariant`), `admin/products.rs`, `catalog_api.rs`, `order_api.rs` (резервация per вариант) | продукт с 3 размера има отделни наличности; поръчка заключва правилния вариант | L |
 
 ## Фаза 1 — Админ сила и операции (P1, ~2–3 седмици)
 

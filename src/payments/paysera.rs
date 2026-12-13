@@ -268,7 +268,7 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
     }
 
     let reservations = query(&format!(
-        "SELECT id, product_id, quantity FROM stock_reservation \
+        "SELECT id, product_id, variant_id, quantity FROM stock_reservation \
          WHERE order_id = type::thing({}) AND status = 'active'",
         sq(&order_id)
     ))
@@ -291,17 +291,22 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
     ];
     for r in reservations.iter() {
         let pid = r.get("product_id").and_then(|v| v.as_str()).unwrap_or("");
+        let vid = r.get("variant_id").and_then(|v| v.as_str());
         let qty = r.get("quantity").and_then(|v| v.as_i64()).unwrap_or(0);
-        statements.push(format!(
-            "UPDATE product SET stock_quantity = stock_quantity - {}, \
-             reserved_quantity = reserved_quantity - {} WHERE id = type::thing({}) \
-             AND reserved_quantity >= {} AND stock_quantity >= {}",
-            qty,
-            qty,
-            sq(pid),
-            qty,
-            qty
-        ));
+        match vid {
+            Some(vid) => statements.push(format!(
+                "UPDATE variant SET stock_quantity = stock_quantity - {}, \
+                 reserved_quantity = reserved_quantity - {} WHERE id = type::thing({}) \
+                 AND reserved_quantity >= {} AND stock_quantity >= {}",
+                qty, qty, sq(vid), qty, qty
+            )),
+            None => statements.push(format!(
+                "UPDATE product SET stock_quantity = stock_quantity - {}, \
+                 reserved_quantity = reserved_quantity - {} WHERE id = type::thing({}) \
+                 AND reserved_quantity >= {} AND stock_quantity >= {}",
+                qty, qty, sq(pid), qty, qty
+            )),
+        }
         statements.push(format!(
             "UPDATE stock_reservation SET status = 'committed' WHERE id = type::thing({})",
             sq(r.get("id").and_then(|v| v.as_str()).unwrap_or(""))

@@ -484,7 +484,18 @@ translations! {
     "checkout.legal" => { bg: "Юридическо лице", en: "Legal entity" },
     "checkout.company_name" => { bg: "Име на фирмата", en: "Company name" },
     "checkout.eik" => { bg: "ЕИК", en: "Company ID (EIK)" },
+    "checkout.buyer_country" => { bg: "Държава на регистрация", en: "Country of registration" },
     "checkout.vat_number" => { bg: "Данъчен номер (ДДС)", en: "VAT number" },
+    "checkout.vat_eu" => {
+        bg: "ДДС номер (VAT, с код на държавата)",
+        en: "VAT number (with country code)"
+    },
+    "checkout.vies_check" => { bg: "Провери в VIES", en: "Check in VIES" },
+    "checkout.vies_valid" => { bg: "VIES: валиден —", en: "VIES: valid —" },
+    "checkout.vies_invalid" => {
+        bg: "VIES: номерът не е валиден — ще начислим ДДС по България.",
+        en: "VIES: invalid number — Bulgarian VAT will be charged."
+    },
     "checkout.vat_hint" => {
         bg: "Данъчният номер се попълва само ако сте регистриран по ДДС.",
         en: "Fill in the VAT number only if you are VAT-registered."
@@ -506,6 +517,22 @@ translations! {
     "err.vat_invalid" => {
         bg: "Невалиден данъчен номер (напр. BG123456789).",
         en: "Invalid VAT number (e.g. BG123456789)."
+    },
+    "err.vat_required" => {
+        bg: "ДДС номерът е задължителен за чуждестранна фирма.",
+        en: "VAT number is required for a foreign company."
+    },
+    "err.vies_request" => {
+        bg: "Проверката в VIES не можа да се извърши. Опитайте отново.",
+        en: "The VIES check could not be completed. Please retry."
+    },
+    "err.vies_invalid" => {
+        bg: "ДДС номерът не е валиден в VIES — фактурата не може да е с нулево ДДС.",
+        en: "The VAT number is not valid in VIES — the invoice cannot be zero-rated."
+    },
+    "err.oss_not_enabled" => {
+        bg: "Продажби извън България не са активирани (OSS плъгин).",
+        en: "Sales outside Bulgaria are not enabled (OSS plugin)."
     },
     "err.invoice_not_yet" => {
         bg: "Фактура се издава след плащане на поръчката.",
@@ -689,6 +716,10 @@ translations! {
         bg: "Статусът на пратката се публикува по webhook от BoxNow. Шкафът за доставка се задава тук по подразбиране; избор на шкаф от клиента при плащане е следваща стъпка.",
         en: "Parcel status is published by the BoxNow webhook. The destination locker is set here by default; letting the customer pick a locker at checkout is the next step."
     },
+    "admin.plugins.oss_hint" => {
+        bg: "Активира продажби извън България: данъчният номер на фирма от ЕС се проверява в VIES и фактурата е с нулево ДДС (обратно начисляне). За България VIES подпълва името на фирмата.",
+        en: "Enables sales outside Bulgaria: an EU company VAT number is validated in VIES and the invoice is zero-rated (reverse charge). For Bulgaria VIES fills in the company name."
+    },
     "admin.plugins.create" => { bg: "Създай товарителница", en: "Create waybill" },
     "admin.plugins.track" => { bg: "Статус", en: "Status" },
     "admin.plugins.cancel" => { bg: "Отказ", en: "Cancel" },
@@ -697,6 +728,21 @@ translations! {
         en: "The shipment request was cancelled."
     },
     "admin.orders.shipping" => { bg: "Доставка", en: "Shipping" },
+    "oss.report_title" => { bg: "OSS справка по държави", en: "OSS report by country" },
+    "oss.report_hint" => {
+        bg: "Нулевите ДДС продажби по държави за избраната година — за ръчната OSS справка-декларация в НАП.",
+        en: "Zero-rated sales by country for the selected year — for the manual OSS declaration in the NRA."
+    },
+    "oss.report_show" => { bg: "Покажи", en: "Show" },
+    "oss.report_empty" => {
+        bg: "Няма продажби извън България за избраната година.",
+        en: "No sales outside Bulgaria for the selected year."
+    },
+    "oss.country" => { bg: "Държава", en: "Country" },
+    "oss.orders" => { bg: "Фактури", en: "Invoices" },
+    "oss.net" => { bg: "Нето", en: "Net" },
+    "oss.vat" => { bg: "ДДС", en: "VAT" },
+    "oss.gross" => { bg: "Бруто", en: "Gross" },
 
     // Рецензии
     "reviews.title" => { bg: "Рецензии", en: "Reviews" },

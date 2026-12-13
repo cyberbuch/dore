@@ -174,6 +174,11 @@ pub fn order_from_value(v: &Value) -> Option<Order> {
             .get("shipping_pdf")
             .and_then(|x| x.as_str())
             .map(|s| s.to_string()),
+        vies_valid: v.get("vies_valid").and_then(|x| x.as_bool()),
+        vies_name: v
+            .get("vies_name")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
     })
 }
 
@@ -261,8 +266,12 @@ pub async fn place_order(
 
     let user = crate::server::guard::require_user(&token).await?;
 
-    // Данни за фактура: юридическо лице изисква фирма + валиден ЕИК;
-    // данъчен номер — само ако е попълнен (и е валиден формат).
+    // Данни за фактура: юридическо лице изисква фирма. България — ЕИК и
+    // по желание данъчен номер; чужбина — данъчен номер, който се
+    // проверява в VIES (при активен OSS плъгин) и дава нулево ДДС.
+    let mut vies_valid: Option<bool> = None;
+    let mut vies_name: Option<String> = None;
+
     if let Some(b) = &buyer {
         if b.is_legal() {
             let company_ok = b
@@ -273,12 +282,63 @@ pub async fn place_order(
             if !company_ok {
                 return Err(ServerFnError::new("err.company_required"));
             }
-            crate::validate::validate_eik(b.eik.as_deref().unwrap_or(""))
-                .map_err(ServerFnError::new)?;
-            crate::validate::validate_vat_number(b.vat_number.as_deref().unwrap_or(""))
-                .map_err(ServerFnError::new)?;
+            let cc = b
+                .country
+                .as_deref()
+                .unwrap_or("BG")
+                .trim()
+                .to_uppercase();
+            let oss_on = crate::pages::admin_api::plugin_enabled("oss")
+                .await
+                .unwrap_or(false);
+            if cc == "BG" {
+                crate::validate::validate_eik(b.eik.as_deref().unwrap_or(""))
+                    .map_err(ServerFnError::new)?;
+                crate::validate::validate_vat_number(b.vat_number.as_deref().unwrap_or(""))
+                    .map_err(ServerFnError::new)?;
+                if oss_on {
+                    // VIES по данъчен номер (или ЕИК) — допълнителни данни,
+                    // не е задължително за българска продажба.
+                    if let Some(num) = vat_candidate_bg(b) {
+                        if let Ok(r) = crate::plugins::oss::check_vies("BG", &num).await {
+                            vies_valid = Some(r.valid);
+                            vies_name = Some(r.name);
+                        }
+                    }
+                }
+            } else {
+                if !oss_on {
+                    return Err(ServerFnError::new("err.oss_not_enabled"));
+                }
+                let vat = b.vat_number.as_deref().unwrap_or("").trim();
+                if vat.is_empty() {
+                    return Err(ServerFnError::new("err.vat_required"));
+                }
+                crate::validate::validate_vat_number(vat).map_err(ServerFnError::new)?;
+                let num = strip_country_prefix(vat, &cc);
+                let r = crate::plugins::oss::check_vies(&cc, &num)
+                    .await
+                    .map_err(ServerFnError::new)?;
+                if !r.valid {
+                    return Err(ServerFnError::new("err.vies_invalid"));
+                }
+                vies_valid = Some(true);
+                vies_name = Some(r.name);
+            }
         }
     }
+
+    // За чуждестранна фирма ЕИК-ът не е валиден реквизит — изчистване,
+    // за да не се записва данъчният номер на чуждата държава в това поле.
+    let buyer = buyer.map(|mut b| {
+        if b.is_legal() {
+            let cc = b.country.as_deref().unwrap_or("BG").trim().to_uppercase();
+            if cc != "BG" {
+                b.eik = None;
+            }
+        }
+        b
+    });
 
     if lines.is_empty() {
         return Err(ServerFnError::new("err.cart_empty"));
@@ -386,6 +446,12 @@ pub async fn place_order(
         Some(b) => serde_json::to_string(b).unwrap_or_else(|_| "NONE".to_string()),
         None => "NONE".to_string(),
     };
+    let vies_valid_sql = match vies_valid {
+        Some(true) => "true".to_string(),
+        Some(false) => "false".to_string(),
+        None => "NONE".to_string(),
+    };
+    let vies_name_sql = sq_opt(&vies_name);
 
     let mut script = format!(
         "LET $uid = {};\n\
@@ -393,7 +459,8 @@ pub async fn place_order(
          LET $order = type::thing('{}');\n\
          CREATE {} SET code = {}, user_id = type::thing($uid), status = '{}', \
          total_cents = {}, discount_cents = {}, shipping_cents = {}, final_cents = {}, \
-         coupon_code = {}, address = {}, buyer = {}, created_at = time::now();\n\
+         coupon_code = {}, address = {}, buyer = {}, vies_valid = {}, vies_name = {}, \
+         created_at = time::now();\n\
          FOR $line IN $lines {{\n\
              LET $pid = $line.id;\n\
              LET $qty = $line.qty;\n\
@@ -420,6 +487,8 @@ pub async fn place_order(
         sq_opt(&coupon_code),
         address_sql,
         buyer_sql,
+        vies_valid_sql,
+        vies_name_sql,
         RESERVATION_TTL_SECS,
     );
 
@@ -533,4 +602,52 @@ pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::erro
     }
 
     Ok(released)
+}
+
+pub(crate) fn vat_candidate_bg(b: &crate::models::BuyerInfo) -> Option<String> {
+    let vat = b.vat_number.as_deref().unwrap_or("").trim().to_uppercase();
+    let digits: String = vat.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() >= 9 {
+        return Some(digits);
+    }
+    let eik = b.eik.as_deref().unwrap_or("").trim();
+    if eik.len() == 9 && eik.chars().all(|c| c.is_ascii_digit()) {
+        return Some(eik.to_string());
+    }
+    None
+}
+
+pub(crate) fn strip_country_prefix(vat: &str, cc: &str) -> String {
+    let cleaned: String = vat
+        .trim()
+        .to_uppercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if cleaned.starts_with(cc) {
+        cleaned[cc.len()..].to_string()
+    } else {
+        cleaned
+    }
+}
+
+/// Проверка на данъчен номер в VIES (EO потребител — checkout, и админ).
+#[server]
+pub async fn vies_check(
+    token: String,
+    country: String,
+    number: String,
+) -> Result<crate::pages::admin_api::ViesResult, ServerFnError> {
+    crate::server::guard::require_user(&token).await?;
+    crate::plugins::oss::check_vies(&country, &number)
+        .await
+        .map_err(ServerFnError::new)
+}
+
+/// Дали OSS плъгинът е активен (публичен флаг за checkout).
+#[server]
+pub async fn oss_enabled() -> Result<bool, ServerFnError> {
+    crate::pages::admin_api::plugin_enabled("oss")
+        .await
+        .map_err(ServerFnError::new)
 }

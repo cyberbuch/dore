@@ -3,12 +3,13 @@ use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    boxnow_test, get_boxnow_settings, get_econt_settings, get_r2_settings, get_smtp_settings,
-    get_speedy_settings, plugin_catalog, save_boxnow_settings, save_econt_settings,
-    save_r2_settings, save_smtp_settings, save_speedy_settings, smtp_test, econt_test,
-    speedy_test, BoxNowSettings, EcontSettings, PluginInfo, R2Settings, SmtpSettings,
-    SpeedySettings,
+    boxnow_test, get_boxnow_settings, get_econt_settings, get_oss_settings, get_r2_settings,
+    get_smtp_settings, get_speedy_settings, plugin_catalog, save_boxnow_settings,
+    save_econt_settings, save_oss_settings, save_r2_settings, save_smtp_settings,
+    save_speedy_settings, smtp_test, econt_test, speedy_test, BoxNowSettings, EcontSettings,
+    PluginInfo, R2Settings, SmtpSettings, SpeedySettings,
 };
+use crate::pages::order_api::vies_check;
 use crate::pages::invoice_api::{get_shop_settings, save_shop_settings, ShopSettings};
 use dioxus::prelude::*;
 
@@ -116,6 +117,15 @@ pub fn AdminSettings() -> Element {
     let mut boxnow_test_msg = use_signal(String::new);
     let mut boxnow_test_busy = use_signal(|| false);
 
+    let mut f_oss_enabled = use_signal(|| false);
+    let mut f_oss_country = use_signal(|| "BG".to_string());
+    let mut f_oss_number = use_signal(String::new);
+    let mut oss_test_msg = use_signal(String::new);
+    let mut oss_test_busy = use_signal(|| false);
+    let mut oss_saved = use_signal(|| false);
+    let mut oss_save_busy = use_signal(|| false);
+    let mut oss_error = use_signal(|| None::<String>);
+
     let settings = use_server_future(move || {
         let token = crate::auth::sess_token();
         let _ = tick();
@@ -156,6 +166,12 @@ pub fn AdminSettings() -> Element {
         let token = crate::auth::sess_token();
         let _ = tick();
         async move { get_boxnow_settings(token).await }
+    })?;
+
+    let oss_set = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { get_oss_settings(token).await }
     })?;
 
     // Зареждаме стойностите във формата веднъж при първи отговор.
@@ -279,6 +295,10 @@ pub fn AdminSettings() -> Element {
             }
             boxnow_loaded.set(true);
         }
+    }
+
+    if let Some(Ok(enabled)) = &*oss_set.read() {
+        f_oss_enabled.set(*enabled);
     }
 
     rsx! {
@@ -541,6 +561,16 @@ pub fn AdminSettings() -> Element {
                                 {i18n::t("admin.plugins.enable")}
                             }
                         }
+                        if p.id == "oss" {
+                            label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: f_oss_enabled(),
+                                    onchange: move |e| f_oss_enabled.set(e.checked()),
+                                }
+                                {i18n::t("admin.plugins.enable")}
+                            }
+                        }
 
                         if p.id == "econt" {
                             setting_field { label: i18n::t("admin.plugins.username"), value: f_econt_username }
@@ -621,6 +651,65 @@ pub fn AdminSettings() -> Element {
                             setting_field { label: i18n::t("admin.plugins.sender_email"), value: f_boxnow_sender_email }
                             setting_field { label: i18n::t("admin.plugins.default_weight"), value: f_boxnow_weight }
                             p { class: "muted", style: "font-size: 0.8rem; margin: 0 0 10px;", {i18n::t("admin.plugins.boxnow_locker_hint")} }
+                        }
+
+                        if p.id == "oss" {
+                            p { class: "hint", {i18n::t("admin.plugins.oss_hint")} }
+                            div { style: "display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px;",
+                                div { class: "form-group", style: "width: 110px;",
+                                    label { class: "label", {i18n::t("checkout.buyer_country")} }
+                                    select {
+                                        class: "input",
+                                        value: "{f_oss_country}",
+                                        onchange: move |e| f_oss_country.set(e.value()),
+                                        for &(code, label) in crate::models::EU_COUNTRIES {
+                                            option { value: "{code}", "{label}" }
+                                        }
+                                    }
+                                }
+                                div { class: "form-group",
+                                    label { class: "label", {i18n::t("checkout.vat_eu")} }
+                                    input {
+                                        class: "input",
+                                        value: "{f_oss_number}",
+                                        oninput: move |e| f_oss_number.set(e.value()),
+                                    }
+                                }
+                                Button {
+                                    text: if oss_test_busy() { i18n::t("common.loading") } else { i18n::t("admin.plugins.test") },
+                                    disabled: Some(oss_test_busy()),
+                                    variant: Some("secondary".to_string()),
+                                    onclick: move |_| {
+                                        let token = crate::auth::sess_token();
+                                        let cc = f_oss_country();
+                                        let raw = f_oss_number().trim().to_string();
+                                        if raw.is_empty() {
+                                            oss_error.set(Some(i18n::t("err.vat_invalid").to_string()));
+                                            return;
+                                        }
+                                        oss_test_busy.set(true);
+                                        oss_error.set(None);
+                                        oss_test_msg.set(String::new());
+                                        spawn(async move {
+                                            let num = crate::pages::order_api::strip_country_prefix(&raw, &cc);
+                                            match vies_check(token, cc, num).await {
+                                                Ok(r) => {
+                                                    oss_test_busy.set(false);
+                                                    if r.valid {
+                                                        oss_test_msg.set(format!("{}: {}", i18n::t("checkout.vies_valid"), r.name));
+                                                    } else {
+                                                        oss_error.set(Some(i18n::t("checkout.vies_invalid").to_string()));
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    oss_test_busy.set(false);
+                                                    oss_error.set(Some(tr(&e.to_string())));
+                                                }
+                                            }
+                                        });
+                                    },
+                                }
+                            }
                         }
 
                         if p.id == "econt" {
@@ -822,6 +911,38 @@ pub fn AdminSettings() -> Element {
                                             match save_boxnow_settings(token, s).await {
                                                 Ok(_) => { boxnow_busy.set(false); boxnow_saved.set(true); }
                                                 Err(e) => { boxnow_busy.set(false); boxnow_error.set(Some(tr(&e.to_string()))); }
+                                            }
+                                        });
+                                    },
+                                }
+                            }
+                        }
+
+                        if p.id == "oss" {
+                            if let Some(err) = oss_error().as_ref() {
+                                Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+                            }
+                            if !oss_test_msg().is_empty() {
+                                Alert { message: oss_test_msg(), alert_type: Some("success".to_string()) }
+                            }
+                            if oss_saved() {
+                                Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+                            }
+                            div { style: "display: flex; gap: 10px;",
+                                Button {
+                                    text: if oss_save_busy() { i18n::t("common.loading") } else { i18n::t("common.save") },
+                                    disabled: Some(oss_save_busy()),
+                                    onclick: move |_| {
+                                        let token = crate::auth::sess_token();
+                                        let enabled = f_oss_enabled();
+                                        oss_save_busy.set(true);
+                                        oss_error.set(None);
+                                        oss_saved.set(false);
+                                        oss_test_msg.set(String::new());
+                                        spawn(async move {
+                                            match save_oss_settings(token, enabled).await {
+                                                Ok(_) => { oss_save_busy.set(false); oss_saved.set(true); }
+                                                Err(e) => { oss_save_busy.set(false); oss_error.set(Some(tr(&e.to_string()))); }
                                             }
                                         });
                                     },

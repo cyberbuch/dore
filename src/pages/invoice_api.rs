@@ -156,9 +156,22 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
         Some(b) if b.is_legal() => b.clone(),
         _ => return Ok(None), // физическо лице — без фактура
     };
-    if buyer.eik.as_deref().unwrap_or("").is_empty() {
-        return Err("err.eik_required".to_string());
+    let cc = buyer
+        .country
+        .as_deref()
+        .unwrap_or("BG")
+        .trim()
+        .to_uppercase();
+    if cc == "BG" {
+        if buyer.eik.as_deref().unwrap_or("").is_empty() {
+            return Err("err.eik_required".to_string());
+        }
+    } else if buyer.vat_number.as_deref().unwrap_or("").trim().is_empty() {
+        return Err("err.vat_required".to_string());
     }
+
+    // Нулево ДДС само за валидна чуждестранна фирма (VIES, OSS плъгин).
+    let zero_vat = crate::plugins::oss::is_zero_vat(&order.buyer, order.vies_valid);
 
     let existing = query(&format!(
         "SELECT id FROM invoice WHERE order_id = type::thing({}) LIMIT 1",
@@ -205,12 +218,15 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
         }
         allocated += line_gross;
 
-        let rate = l
-            .product
-            .as_ref()
-            .map(|p| p.vat_rate)
-            .filter(|r| *r > 0.0)
-            .unwrap_or(20.0);
+        let rate = if zero_vat {
+            0.0
+        } else {
+            l.product
+                .as_ref()
+                .map(|p| p.vat_rate)
+                .filter(|r| *r > 0.0)
+                .unwrap_or(20.0)
+        };
         let (net, vat) = vat_split(line_gross, rate);
         let name = l
             .product
@@ -257,6 +273,12 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
         buyer_eik: buyer.eik.clone().unwrap_or_default(),
         buyer_vat: buyer.vat_number.clone().unwrap_or_default(),
         buyer_address,
+        buyer_country: cc.clone(),
+        note: if zero_vat {
+            "Обратно начисляне на ДДС — чл. 156 ЗДДС (OSS)".to_string()
+        } else {
+            String::new()
+        },
         lines: lines.clone(),
         total_net_cents: total_net,
         total_vat_cents: total_vat,
@@ -269,7 +291,8 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
          vat_date = {}, \
          seller_name = {}, seller_eik = {}, seller_vat = {}, seller_address = {}, \
          buyer_type = {}, buyer_name = {}, buyer_company = {}, buyer_eik = {}, \
-         buyer_vat = {}, buyer_address = {}, lines = {}, total_net_cents = {}, \
+         buyer_vat = {}, buyer_address = {}, buyer_country = {}, note = {}, \
+         lines = {}, total_net_cents = {}, \
          total_vat_cents = {}, total_gross_cents = {}, created_at = time::now()",
         sq(&order.id),
         sq(&number),
@@ -285,6 +308,8 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
         sq(&invoice.buyer_eik),
         sq(&invoice.buyer_vat),
         sq(&invoice.buyer_address),
+        sq(&invoice.buyer_country),
+        sq(&invoice.note),
         lines_json,
         total_net,
         total_vat,
@@ -334,6 +359,12 @@ fn invoice_from_value(v: &Value) -> Option<Invoice> {
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string(),
+        buyer_country: v
+            .get("buyer_country")
+            .and_then(|x| x.as_str())
+            .unwrap_or("BG")
+            .to_string(),
+        note: v.get("note").and_then(|x| x.as_str()).unwrap_or("").to_string(),
         lines: v
             .get("lines")
             .and_then(|x| serde_json::from_value(x.clone()).ok())

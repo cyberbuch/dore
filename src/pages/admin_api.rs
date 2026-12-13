@@ -1426,3 +1426,84 @@ pub async fn boxnow_cancel_shipment(token: String, order_id: String) -> Result<(
     .map_err(ServerFnError::new)?;
     Ok(())
 }
+
+// ---------- Плъгин OSS (ДДС в ЕС) ----------
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ViesResult {
+    pub valid: bool,
+    pub name: String,
+    pub address: String,
+    pub country: String,
+    pub number: String,
+    pub date: String,
+}
+
+/// Рекапитулация на нулевите ДДС продажби по държави — за ръчната
+/// OSS справка-декларация в НАП.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OssRow {
+    pub country: String,
+    pub orders: i64,
+    pub net_cents: i64,
+    pub vat_cents: i64,
+    pub gross_cents: i64,
+}
+
+#[server]
+pub async fn save_oss_settings(token: String, enabled: bool) -> Result<bool, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+    crate::server::guard::require_admin(&token).await?;
+    let value = if enabled { "1" } else { "0" };
+    crate::db::transaction_multi(vec![upsert_setting("plugin_oss_enabled", value)])
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(enabled)
+}
+
+#[server]
+pub async fn oss_report(token: String, year: i64) -> Result<Vec<OssRow>, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    let rows = query(&format!(
+        "SELECT buyer_country, count() AS orders, math::sum(total_net_cents) AS net_cents, \
+         math::sum(total_vat_cents) AS vat_cents, math::sum(total_gross_cents) AS gross_cents \
+         FROM invoice WHERE string::starts_with(date, {}) AND buyer_country != 'BG' \
+         AND buyer_country != '' GROUP BY buyer_country ORDER BY buyer_country",
+        sq(&year.to_string())
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+
+    Ok(rows
+        .iter()
+        .map(|v| OssRow {
+            country: v
+                .get("buyer_country")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
+            orders: v.get("orders").and_then(|x| x.as_i64()).unwrap_or(0),
+            net_cents: money_value(v, "net_cents"),
+            vat_cents: money_value(v, "vat_cents"),
+            gross_cents: money_value(v, "gross_cents"),
+        })
+        .filter(|r| !r.country.is_empty())
+        .collect())
+}
+
+#[cfg(feature = "server")]
+fn money_value(v: &serde_json::Value, key: &str) -> i64 {
+    v.get(key)
+        .and_then(|x| x.as_i64())
+        .or_else(|| v.get(key).and_then(|x| x.as_f64().map(|f| f.round() as i64)))
+        .unwrap_or(0)
+}
+
+#[server]
+pub async fn get_oss_settings(token: String) -> Result<bool, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    plugin_enabled("oss").await.map_err(ServerFnError::new)
+}

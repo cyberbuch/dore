@@ -4,7 +4,10 @@ use crate::i18n::{self, tr};
 use crate::models::{
     shipping_cents, AddressSnapshot, CartItem, OrderLineReq,
 };
-use crate::pages::order_api::{place_order, validate_coupon, CouponPreview};
+use crate::pages::order_api::{
+    oss_enabled, place_order, strip_country_prefix, validate_coupon, vies_check, CouponPreview,
+};
+use crate::pages::admin_api::ViesResult;
 use dioxus::prelude::*;
 
 #[component]
@@ -25,6 +28,10 @@ pub fn Checkout() -> Element {
     let mut company = use_signal(String::new);
     let mut eik = use_signal(String::new);
     let mut vat_number = use_signal(String::new);
+    let mut buyer_country = use_signal(|| "BG".to_string());
+    let mut vies_checking = use_signal(|| false);
+    let mut vies_result = use_signal(|| None::<ViesResult>);
+    let mut vies_error = use_signal(|| None::<String>);
     let mut coupon_input = use_signal(String::new);
     let mut preview = use_signal(|| None::<CouponPreview>);
     let mut coupon_error = use_signal(|| None::<String>);
@@ -39,6 +46,9 @@ pub fn Checkout() -> Element {
     let total = (subtotal - discount).max(0) + shipping;
 
     let nav = use_navigator();
+
+    let oss = use_server_future(move || async move { oss_enabled().await })?;
+    let oss_on = matches!(&*oss.read(), Some(Ok(true)));
 
     if !authed {
         return rsx! {
@@ -89,8 +99,89 @@ pub fn Checkout() -> Element {
                         if buyer_legal() {
                             div { class: "form-grid",
                                 FieldLine { label: i18n::t("checkout.company_name"), value: company }
-                                FieldLine { label: i18n::t("checkout.eik"), value: eik }
-                                FieldLine { label: i18n::t("checkout.vat_number"), value: vat_number }
+                                if oss_on {
+                                    div { class: "form-group",
+                                        label { class: "label", {i18n::t("checkout.buyer_country")} }
+                                        select {
+                                            class: "input",
+                                            value: "{buyer_country}",
+                                            onchange: move |e| {
+                                                buyer_country.set(e.value());
+                                                vies_result.set(None);
+                                                vies_error.set(None);
+                                            },
+                                            for &(code, label) in crate::models::EU_COUNTRIES {
+                                                option { value: "{code}", "{label}" }
+                                            }
+                                        }
+                                    }
+                                }
+                                if !oss_on || buyer_country() == "BG" {
+                                    FieldLine { label: i18n::t("checkout.eik"), value: eik }
+                                }
+                                FieldLine {
+                                    label: if buyer_country() == "BG" {
+                                        i18n::t("checkout.vat_number").to_string()
+                                    } else {
+                                        i18n::t("checkout.vat_eu").to_string()
+                                    },
+                                    value: vat_number,
+                                }
+                            }
+                            if oss_on {
+                                div { style: "display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap;",
+                                    button {
+                                        class: "btn btn-secondary btn-sm",
+                                        disabled: vies_checking(),
+                                        onclick: move |_| {
+                                            let cc = buyer_country();
+                                            let raw = vat_number();
+                                            let num = if cc == "BG" {
+                                                let digits: String = raw.chars().filter(|c| c.is_ascii_digit()).collect();
+                                                if digits.len() >= 9 {
+                                                    digits
+                                                } else {
+                                                    eik().chars().filter(|c| c.is_ascii_digit()).collect()
+                                                }
+                                            } else {
+                                                strip_country_prefix(&raw, &cc)
+                                            };
+                                            if num.is_empty() {
+                                                vies_error.set(Some(i18n::t("err.vat_invalid").to_string()));
+                                                return;
+                                            }
+                                            vies_checking.set(true);
+                                            vies_error.set(None);
+                                            vies_result.set(None);
+                                            let token = crate::auth::sess_token();
+                                            spawn(async move {
+                                                match vies_check(token, cc.clone(), num).await {
+                                                    Ok(r) => {
+                                                        if r.valid && company().trim().is_empty() {
+                                                            company.set(r.name.clone());
+                                                        }
+                                                        vies_result.set(Some(r));
+                                                    }
+                                                    Err(e) => vies_error.set(Some(tr(&e.to_string()))),
+                                                }
+                                                vies_checking.set(false);
+                                            });
+                                        },
+                                        if vies_checking() { {i18n::t("common.loading")} } else { {i18n::t("checkout.vies_check")} }
+                                    }
+                                }
+                                if let Some(r) = vies_result().as_ref() {
+                                    if r.valid {
+                                        div { class: "alert alert-success",
+                                            {i18n::t("checkout.vies_valid")} ": " "{r.name}" " — " "{r.address}"
+                                        }
+                                    } else {
+                                        div { class: "alert alert-danger", {i18n::t("checkout.vies_invalid")} }
+                                    }
+                                }
+                                if let Some(err) = vies_error().as_ref() {
+                                    div { class: "alert alert-danger", "{err}" }
+                                }
                             }
                             p { class: "hint", {i18n::t("checkout.vat_hint")} }
                         } else {
@@ -177,19 +268,35 @@ pub fn Checkout() -> Element {
                             country: co.trim().to_string(),
                         };
                         let buyer = if buyer_legal() {
-                            if company().trim().is_empty() || eik().trim().is_empty() {
-                                form_error.set(Some(i18n::t("err.company_required").to_string()));
+                            let cc = buyer_country();
+                            let missing = company().trim().is_empty()
+                                || (cc == "BG" && eik().trim().is_empty())
+                                || (cc != "BG" && vat_number().trim().is_empty());
+                            if missing {
+                                let key = if company().trim().is_empty() {
+                                    "err.company_required"
+                                } else if cc == "BG" {
+                                    "err.eik_required"
+                                } else {
+                                    "err.vat_required"
+                                };
+                                form_error.set(Some(i18n::t(key).to_string()));
                                 return;
                             }
                             Some(crate::models::BuyerInfo {
                                 buyer_type: crate::models::BUYER_LEGAL.to_string(),
                                 company_name: Some(company().trim().to_string()),
-                                eik: Some(eik().trim().to_string()),
+                                eik: if eik().trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(eik().trim().to_string())
+                                },
                                 vat_number: if vat_number().trim().is_empty() {
                                     None
                                 } else {
                                     Some(vat_number().trim().to_string())
                                 },
+                                country: Some(cc),
                             })
                         } else {
                             Some(crate::models::BuyerInfo {

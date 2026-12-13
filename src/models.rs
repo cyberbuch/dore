@@ -277,6 +277,9 @@ pub struct Order {
     pub shipping_num: Option<String>,
     pub shipping_parcel_id: Option<String>,
     pub shipping_pdf: Option<String>,
+    /// Резултат от VIES проверката на данъчния номер (OSS плъгин).
+    pub vies_valid: Option<bool>,
+    pub vies_name: Option<String>,
 }
 
 // ---------- Плащания ----------
@@ -355,6 +358,37 @@ pub struct OrdersList {
 pub const BUYER_INDIVIDUAL: &str = "individual";
 pub const BUYER_LEGAL: &str = "legal";
 
+/// Държави за продавача при OSS (BG + ЕС). Използва се в checkout.
+pub const EU_COUNTRIES: &[(&str, &str)] = &[
+    ("BG", "България"),
+    ("AT", "Австрия"),
+    ("BE", "Белгия"),
+    ("CY", "Кипър"),
+    ("CZ", "Чехия"),
+    ("DK", "Дания"),
+    ("EE", "Естония"),
+    ("FI", "Финландия"),
+    ("FR", "Франция"),
+    ("DE", "Германия"),
+    ("GR", "Гърция"),
+    ("HU", "Унгария"),
+    ("IE", "Ирландия"),
+    ("IT", "Италия"),
+    ("LV", "Латвия"),
+    ("LT", "Литва"),
+    ("LU", "Люксембург"),
+    ("MT", "Малта"),
+    ("NL", "Нидерландия"),
+    ("PL", "Полша"),
+    ("PT", "Португалия"),
+    ("RO", "Румъния"),
+    ("SK", "Словакия"),
+    ("SI", "Словения"),
+    ("ES", "Испания"),
+    ("SE", "Швеция"),
+    ("HR", "Хърватия"),
+];
+
 /// Данни на купувача за фактура (добавят се в checkout само за ЮЛ).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
@@ -365,6 +399,8 @@ pub struct BuyerInfo {
     pub eik: Option<String>,
     /// Само ако лицето е регистрирано по ДДС.
     pub vat_number: Option<String>,
+    /// Държава на регистрация (ISO2) — за OSS/VIES. Празно = BG.
+    pub country: Option<String>,
 }
 
 impl BuyerInfo {
@@ -409,6 +445,10 @@ pub struct Invoice {
     pub buyer_eik: String,
     pub buyer_vat: String,
     pub buyer_address: String,
+    /// Държава на купувача (ISO2) — за OSS/нулево ДДС.
+    pub buyer_country: String,
+    /// Долна бележка на фактурата (напр. обратно начисляне на ДДС).
+    pub note: String,
     pub lines: Vec<InvoiceLine>,
     pub total_net_cents: i64,
     pub total_vat_cents: i64,

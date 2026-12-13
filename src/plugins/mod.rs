@@ -6,13 +6,14 @@
 
 pub mod boxnow;
 pub mod econt;
+pub mod oss;
 pub mod speedy;
 
 pub use crate::pages::admin_api::PluginInfo;
 
 /// Регистърът на плъгините — нов куриер се добавя с един ред тук.
 pub fn catalog_ids() -> Vec<&'static str> {
-    vec!["econt", "speedy", "boxnow"]
+    vec!["econt", "speedy", "boxnow", "oss"]
 }
 
 pub fn plugin_name(id: &str) -> String {
@@ -20,6 +21,7 @@ pub fn plugin_name(id: &str) -> String {
         "econt" => "Еконт".to_string(),
         "speedy" => "Speedy".to_string(),
         "boxnow" => "BoxNow".to_string(),
+        "oss" => "OSS — ДДС в ЕС (VIES)".to_string(),
         other => other.to_string(),
     }
 }

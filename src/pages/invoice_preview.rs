@@ -72,7 +72,12 @@ pub fn InvoicePreview(id: String) -> Element {
                             if inv.buyer_type == crate::models::BUYER_LEGAL {
                                 strong { "{inv.buyer_company}" }
                                 br {}
-                                span { class: "muted small", {i18n::t("checkout.eik")} ": " "{inv.buyer_eik}" }
+                                if !inv.buyer_eik.is_empty() {
+                                    span { class: "muted small", {i18n::t("checkout.eik")} ": " "{inv.buyer_eik}" }
+                                }
+                                if !inv.buyer_country.is_empty() && inv.buyer_country != "BG" {
+                                    span { class: "muted small", {i18n::t("checkout.buyer_country")} ": " "{inv.buyer_country}" }
+                                }
                                 if !inv.buyer_vat.is_empty() {
                                     br {}
                                     span { class: "muted small", {i18n::t("checkout.vat_number")} ": " "{inv.buyer_vat}" }
@@ -125,6 +130,10 @@ pub fn InvoicePreview(id: String) -> Element {
                             span { {i18n::t("invoice.gross")} }
                             span { "{i18n::money(crate::models::from_cents(inv.total_gross_cents))}" }
                         }
+                    }
+
+                    if !inv.note.is_empty() {
+                        p { class: "muted", style: "margin-top: 10px;", "{inv.note}" }
                     }
                 }
             }

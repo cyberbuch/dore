@@ -14,6 +14,8 @@
 GitHub Pages (статичният сайт е в `site/`, workflow в
 `.github/workflows/static.yml`, домейнът е зададен чрез `site/CNAME`).
 
+**Лиценз**: [BSD 3-Clause](LICENSE).
+
 ## Какво преcarbосваме
 
 Цялата функционалност на оригиналния GoShop, екран по екран, поле по поле:

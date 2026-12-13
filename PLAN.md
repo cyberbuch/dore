@@ -474,6 +474,14 @@ src/i18n/
   чл. 156 ЗДДС). За България VIES подпълва името на фирмата по данъчен
   номер или ЕИК. Справката по държави за ръчната OSS декларация е в
   Админ → НАП файл.
+- **Плащане като плъгини** (`src/payments/`): регистър
+  (`catalog_ids`: stripe, paysera, airwallex), активация и настройки в
+  Админ → Настройки → Плащане (база). Stripe запазва Checkout с env
+  ключове и webhook `/webhook/stripe`; Paysera (Checkout Classic) —
+  `md5(data+password)`, авто-форма към `www.paysera.com/pay`, callback
+  `/webhook/paysera` (`ss1`, `status=1`, сверява се сумата/валутата) и
+  настройка „Публичен адрес (VPS/IP)“; Airwallex — Payment Links с
+  `x-api-key`/`x-client-id`. Мок за callback: `scripts/paysera_mock.py`.
 
 ## 4. Договор: несъответствия в оригинала
 

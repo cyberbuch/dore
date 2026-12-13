@@ -211,6 +211,42 @@ translations! {
         bg: "За тази поръчка няма създадена товарителница.",
         en: "No waybill has been created for this order."
     },
+    "err.payment_disabled" => {
+        bg: "Този начин на плащане не е активиран.",
+        en: "This payment method is not enabled."
+    },
+    "err.payment_unknown" => {
+        bg: "Непознат начин на плащане.",
+        en: "Unknown payment method."
+    },
+    "err.paysera_request" => {
+        bg: "Заявката към Paysera не беше изпълнена. Опитайте отново.",
+        en: "The Paysera request failed. Please retry."
+    },
+    "err.paysera_auth" => {
+        bg: "Неуспешно удостоверяване с Paysera — проверете идентификатора и паролата на проекта.",
+        en: "Paysera authentication failed — check the project ID and password."
+    },
+    "err.paysera_error" => {
+        bg: "Paysera отхвърли заявката — вижте логовете за детайли.",
+        en: "Paysera rejected the request — check the logs for details."
+    },
+    "err.paysera_callback" => {
+        bg: "Невалиден подпис на callback от Paysera.",
+        en: "Invalid Paysera callback signature."
+    },
+    "err.airwallex_request" => {
+        bg: "Заявката към Airwallex не беше изпълнена. Опитайте отново.",
+        en: "The Airwallex request failed. Please retry."
+    },
+    "err.airwallex_auth" => {
+        bg: "Неуспешно удостоверяване с Airwallex — проверете API ключа и client id.",
+        en: "Airwallex authentication failed — check the API key and client id."
+    },
+    "err.airwallex_error" => {
+        bg: "Airwallex отхвърли заявката — вижте логовете за детайли.",
+        en: "Airwallex rejected the request — check the logs for details."
+    },
     "err.boxnow_weight" => {
         bg: "Неверно тегло по подразбиране.",
         en: "Invalid default weight."
@@ -716,6 +752,26 @@ translations! {
         bg: "Статусът на пратката се публикува по webhook от BoxNow. Шкафът за доставка се задава тук по подразбиране; избор на шкаф от клиента при плащане е следваща стъпка.",
         en: "Parcel status is published by the BoxNow webhook. The destination locker is set here by default; letting the customer pick a locker at checkout is the next step."
     },
+    "admin.payments.title" => { bg: "Плащане", en: "Payments" },
+    "admin.payments.hint" => {
+        bg: "Начините на плащане са плъгини: включете поне един, за да може клиентите да плащат. Ключовете на Stripe се задават в средата (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET).",
+        en: "Payment methods are plugins: enable at least one so customers can pay. Stripe keys come from the environment (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET)."
+    },
+    "admin.payments.stripe_enabled" => { bg: "Stripe (карта, Checkout)", en: "Stripe (card, Checkout)" },
+    "admin.payments.stripe_hint" => {
+        bg: "Webhook адрес: /webhook/stripe — подписът се проверява с STRIPE_WEBHOOK_SECRET.",
+        en: "Webhook endpoint: /webhook/stripe — the signature is verified with STRIPE_WEBHOOK_SECRET."
+    },
+    "admin.payments.paysera_title" => { bg: "Paysera (карта и банкови връзки)", en: "Paysera (cards and bank links)" },
+    "admin.payments.airwallex_title" => { bg: "Airwallex", en: "Airwallex" },
+    "admin.payments.project_id" => { bg: "Project ID", en: "Project ID" },
+    "admin.payments.project_password" => { bg: "Project password", en: "Project password" },
+    "admin.payments.public_base_url" => {
+        bg: "Публичен адрес (VPS/IP) за callback и връщане",
+        en: "Public address (VPS/IP) for callback and return"
+    },
+    "admin.payments.api_key" => { bg: "API key", en: "API key" },
+    "admin.payments.client_id" => { bg: "Client ID", en: "Client ID" },
     "admin.plugins.oss_hint" => {
         bg: "Активира продажби извън България: данъчният номер на фирма от ЕС се проверява в VIES и фактурата е с нулево ДДС (обратно начисляне). За България VIES подпълва името на фирмата.",
         en: "Enables sales outside Bulgaria: an EU company VAT number is validated in VIES and the invoice is zero-rated (reverse charge). For Bulgaria VIES fills in the company name."
@@ -759,6 +815,11 @@ translations! {
     "err.review_rating" => { bg: "Оценката трябва да е между 1 и 5.", en: "Rating must be between 1 and 5." },
 
     // Плащане
+    "payment.provider" => { bg: "Начин на плащане", en: "Payment method" },
+    "payment.no_providers" => {
+        bg: "Няма активиран начин на плащане — включете поне един в Настройки → Плащане.",
+        en: "No payment method is enabled — enable at least one under Settings → Payments."
+    },
     "payment.title" => { bg: "Плащане", en: "Payment" },
     "payment.pay_card" => { bg: "Плати с карта", en: "Pay by card" },
     "payment.starting" => { bg: "Създаване на сесия…", en: "Starting…" },

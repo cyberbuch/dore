@@ -19,6 +19,8 @@ mod db_helpers;
 mod error;
 #[cfg(feature = "server")]
 mod plugins;
+#[cfg(feature = "server")]
+mod payments;
 
 use pages::cart_page::CartPage;
 use pages::checkout::Checkout;
@@ -232,6 +234,11 @@ fn main() {
                 .route(
                     "/webhook/stripe",
                     axum::routing::post(crate::server::stripe::webhook),
+                )
+                .route(
+                    "/webhook/paysera",
+                    axum::routing::get(crate::payments::paysera::webhook_get)
+                        .post(crate::payments::paysera::webhook_post),
                 )
                 .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App)
                 // Снимките пътуват base64 в JSON — вдигаме лимита над 5 MB файл.

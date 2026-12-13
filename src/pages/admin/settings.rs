@@ -3,10 +3,12 @@ use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    boxnow_test, get_boxnow_settings, get_econt_settings, get_oss_settings, get_r2_settings,
-    get_smtp_settings, get_speedy_settings, plugin_catalog, save_boxnow_settings,
-    save_econt_settings, save_oss_settings, save_r2_settings, save_smtp_settings,
-    save_speedy_settings, smtp_test, econt_test, speedy_test, BoxNowSettings, EcontSettings,
+    boxnow_test, get_airwallex_settings, get_boxnow_settings, get_econt_settings,
+    get_oss_settings, get_paysera_settings, get_r2_settings, get_smtp_settings,
+    get_speedy_settings, get_stripe_enabled, plugin_catalog, save_airwallex_settings,
+    save_boxnow_settings, save_econt_settings, save_oss_settings, save_paysera_settings,
+    save_r2_settings, save_smtp_settings, save_speedy_settings, save_stripe_enabled, smtp_test,
+    econt_test, speedy_test, AirwallexSettings, BoxNowSettings, EcontSettings, PayseraSettings,
     PluginInfo, R2Settings, SmtpSettings, SpeedySettings,
 };
 use crate::pages::order_api::vies_check;
@@ -126,6 +128,26 @@ pub fn AdminSettings() -> Element {
     let mut oss_save_busy = use_signal(|| false);
     let mut oss_error = use_signal(|| None::<String>);
 
+    // Плащане
+    let mut f_stripe_enabled = use_signal(|| false);
+    let mut f_paysera_enabled = use_signal(|| false);
+    let mut f_paysera_test = use_signal(|| false);
+    let mut f_paysera_project = use_signal(String::new);
+    let mut f_paysera_password = use_signal(String::new);
+    let mut f_paysera_base = use_signal(String::new);
+    let mut paysera_saved = use_signal(|| false);
+    let mut paysera_busy = use_signal(|| false);
+    let mut paysera_error = use_signal(|| None::<String>);
+    let mut f_awx_enabled = use_signal(|| false);
+    let mut f_awx_test = use_signal(|| false);
+    let mut f_awx_key = use_signal(String::new);
+    let mut f_awx_client = use_signal(String::new);
+    let mut awx_saved = use_signal(|| false);
+    let mut awx_busy = use_signal(|| false);
+    let mut awx_error = use_signal(|| None::<String>);
+    let mut stripe_saved = use_signal(|| false);
+    let mut stripe_busy = use_signal(|| false);
+
     let settings = use_server_future(move || {
         let token = crate::auth::sess_token();
         let _ = tick();
@@ -172,6 +194,24 @@ pub fn AdminSettings() -> Element {
         let token = crate::auth::sess_token();
         let _ = tick();
         async move { get_oss_settings(token).await }
+    })?;
+
+    let stripe_set = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { get_stripe_enabled(token).await }
+    })?;
+
+    let paysera_set = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { get_paysera_settings(token).await }
+    })?;
+
+    let awx_set = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { get_airwallex_settings(token).await }
     })?;
 
     // Зареждаме стойностите във формата веднъж при първи отговор.
@@ -299,6 +339,23 @@ pub fn AdminSettings() -> Element {
 
     if let Some(Ok(enabled)) = &*oss_set.read() {
         f_oss_enabled.set(*enabled);
+    }
+
+    if let Some(Ok(enabled)) = &*stripe_set.read() {
+        f_stripe_enabled.set(*enabled);
+    }
+    if let Some(Ok(s)) = &*paysera_set.read() {
+        f_paysera_enabled.set(s.enabled);
+        f_paysera_test.set(s.test_mode);
+        f_paysera_project.set(s.project_id.clone());
+        f_paysera_password.set(s.project_password.clone());
+        f_paysera_base.set(s.public_base_url.clone());
+    }
+    if let Some(Ok(s)) = &*awx_set.read() {
+        f_awx_enabled.set(s.enabled);
+        f_awx_test.set(s.test_mode);
+        f_awx_key.set(s.api_key.clone());
+        f_awx_client.set(s.client_id.clone());
     }
 
     rsx! {
@@ -949,6 +1006,123 @@ pub fn AdminSettings() -> Element {
                                 }
                             }
                         }
+                    }
+                }
+
+                div { class: "card", style: "max-width: 720px; margin-top: 20px;",
+                    h2 { style: "margin-top: 0;", {i18n::t("admin.payments.title")} }
+                    p { class: "hint", {i18n::t("admin.payments.hint")} }
+
+                    label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 8px;",
+                        input { r#type: "checkbox", checked: f_stripe_enabled(), onchange: move |e| f_stripe_enabled.set(e.checked()) }
+                        {i18n::t("admin.payments.stripe_enabled")}
+                    }
+                    p { class: "muted", style: "font-size: 0.8rem; margin: 0 0 10px;", {i18n::t("admin.payments.stripe_hint")} }
+                    if stripe_saved() {
+                        Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+                    }
+                    Button {
+                        text: if stripe_busy() { i18n::t("common.loading") } else { i18n::t("common.save") },
+                        disabled: Some(stripe_busy()),
+                        onclick: move |_| {
+                            let token = crate::auth::sess_token();
+                            let enabled = f_stripe_enabled();
+                            stripe_busy.set(true);
+                            stripe_saved.set(false);
+                            spawn(async move {
+                                if let Ok(_) = save_stripe_enabled(token, enabled).await {
+                                    stripe_busy.set(false);
+                                    stripe_saved.set(true);
+                                } else {
+                                    stripe_busy.set(false);
+                                }
+                            });
+                        },
+                    }
+
+                    h3 { style: "margin: 20px 0 8px;", {i18n::t("admin.payments.paysera_title")} }
+                    label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 8px;",
+                        input { r#type: "checkbox", checked: f_paysera_enabled(), onchange: move |e| f_paysera_enabled.set(e.checked()) }
+                        {i18n::t("admin.plugins.enable")}
+                    }
+                    label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 8px;",
+                        input { r#type: "checkbox", checked: f_paysera_test(), onchange: move |e| f_paysera_test.set(e.checked()) }
+                        {i18n::t("admin.plugins.test_mode")}
+                    }
+                    setting_field { label: i18n::t("admin.payments.project_id"), value: f_paysera_project }
+                    div { class: "form-group",
+                        label { class: "label", {i18n::t("admin.payments.project_password")} }
+                        input { r#type: "password", class: "input", value: "{f_paysera_password}", oninput: move |e| f_paysera_password.set(e.value()) }
+                    }
+                    setting_field { label: i18n::t("admin.payments.public_base_url"), value: f_paysera_base }
+                    if let Some(err) = paysera_error().as_ref() {
+                        Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+                    }
+                    if paysera_saved() {
+                        Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+                    }
+                    Button {
+                        text: if paysera_busy() { i18n::t("common.loading") } else { i18n::t("common.save") },
+                        disabled: Some(paysera_busy()),
+                        onclick: move |_| {
+                            let token = crate::auth::sess_token();
+                            let s = PayseraSettings {
+                                enabled: f_paysera_enabled(),
+                                test_mode: f_paysera_test(),
+                                project_id: f_paysera_project().trim().to_string(),
+                                project_password: f_paysera_password().trim().to_string(),
+                                public_base_url: f_paysera_base().trim().to_string(),
+                            };
+                            paysera_busy.set(true);
+                            paysera_error.set(None);
+                            paysera_saved.set(false);
+                            spawn(async move {
+                                match save_paysera_settings(token, s).await {
+                                    Ok(_) => { paysera_busy.set(false); paysera_saved.set(true); }
+                                    Err(e) => { paysera_busy.set(false); paysera_error.set(Some(tr(&e.to_string()))); }
+                                }
+                            });
+                        },
+                    }
+
+                    h3 { style: "margin: 20px 0 8px;", {i18n::t("admin.payments.airwallex_title")} }
+                    label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 8px;",
+                        input { r#type: "checkbox", checked: f_awx_enabled(), onchange: move |e| f_awx_enabled.set(e.checked()) }
+                        {i18n::t("admin.plugins.enable")}
+                    }
+                    label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 8px;",
+                        input { r#type: "checkbox", checked: f_awx_test(), onchange: move |e| f_awx_test.set(e.checked()) }
+                        {i18n::t("admin.plugins.test_mode")}
+                    }
+                    setting_field { label: i18n::t("admin.payments.api_key"), value: f_awx_key }
+                    setting_field { label: i18n::t("admin.payments.client_id"), value: f_awx_client }
+                    if let Some(err) = awx_error().as_ref() {
+                        Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+                    }
+                    if awx_saved() {
+                        Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+                    }
+                    Button {
+                        text: if awx_busy() { i18n::t("common.loading") } else { i18n::t("common.save") },
+                        disabled: Some(awx_busy()),
+                        onclick: move |_| {
+                            let token = crate::auth::sess_token();
+                            let s = AirwallexSettings {
+                                enabled: f_awx_enabled(),
+                                test_mode: f_awx_test(),
+                                api_key: f_awx_key().trim().to_string(),
+                                client_id: f_awx_client().trim().to_string(),
+                            };
+                            awx_busy.set(true);
+                            awx_error.set(None);
+                            awx_saved.set(false);
+                            spawn(async move {
+                                match save_airwallex_settings(token, s).await {
+                                    Ok(_) => { awx_busy.set(false); awx_saved.set(true); }
+                                    Err(e) => { awx_busy.set(false); awx_error.set(Some(tr(&e.to_string()))); }
+                                }
+                            });
+                        },
                     }
                 }
             },

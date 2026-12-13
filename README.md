@@ -167,6 +167,30 @@ SMTP картата има бутон за изпращане на тестов�
 ДДС, бруто), от която счетоводителят попълва тримесечната OSS
 справка-декларация.
 
+## Плащане (плъгини)
+
+Плащанията са плъгини: **Stripe**, **Paysera** и **Airwallex** се
+включват в **Админ → Настройки → Плащане**, настройките се пазят в
+базата, а на страницата за плащане клиентът избира активиран начин.
+
+- **Stripe** — Checkout (хоствана страница); ключовете са в средата
+  (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`), webhook адрес е
+  `/webhook/stripe`.
+- **Paysera** — Checkout Classic (карти и банкови връзки): `projectid` +
+  `project_password`, заявката се подписва с `md5(data + password)` и се
+  изпраща с авто-форма към `www.paysera.com/pay`. Callback адрес е
+  `/webhook/paysera` (GET или POST, `ss1 = md5(data + password)`),
+  `status = 1` е платена поръчка; сумата и валутата се сверяват с
+  поръчката. Тестов режим (`test=1`) не изпълнява реално плащане.
+- **Airwallex** — Payment Links; `x-api-key` + `x-client-id`, пясъчница
+  (`api.sandbox.airwallex.com`) и продукция.
+
+**При качване на VPS** callback и accept/cancel адресите трябва да са
+публични: задайте „Публичен адрес (VPS/IP)“ в настройките на Paysera
+(или `PUBLIC_BASE_URL` за Stripe). За локална проверка на Paysera
+callback-а има мок: `python3 scripts/paysera_mock.py <код-на-поръчка>
+--password <парола> --amount <сума-в-стотинки>`.
+
 **BoxNow** работи с партньорския API (`/auth-sessions` с client
 credentials дава Bearer токен; `api-stage.boxnow.bg` за тест и
 `api-production.boxnow.bg` за продукция). Товарителницата се създава с

@@ -1507,3 +1507,194 @@ pub async fn get_oss_settings(token: String) -> Result<bool, ServerFnError> {
     crate::server::guard::require_admin(&token).await?;
     plugin_enabled("oss").await.map_err(ServerFnError::new)
 }
+
+// ---------- Плъгини за плащане ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PaymentPluginInfo {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+}
+
+/// Как клиентът плати: пренасочване към URL или авто-форма.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PaymentSession {
+    pub url: Option<String>,
+    pub form_action: Option<String>,
+    pub form_fields: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PayseraSettings {
+    pub enabled: bool,
+    pub test_mode: bool,
+    pub project_id: String,
+    pub project_password: String,
+    /// Публичен адрес на магазина (VPS/IP) за callback и accept/cancel URL.
+    pub public_base_url: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AirwallexSettings {
+    pub enabled: bool,
+    pub test_mode: bool,
+    pub api_key: String,
+    pub client_id: String,
+}
+
+#[cfg(feature = "server")]
+pub async fn load_paysera_settings() -> Result<PayseraSettings, String> {
+    use crate::db::query;
+    let rows = query("SELECT key, value FROM setting")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = PayseraSettings::default();
+    for v in rows.iter() {
+        let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+        let val = v.get("value").and_then(|x| x.as_str()).unwrap_or("");
+        match key {
+            "plugin_paysera_enabled" => s.enabled = val == "1",
+            "plugin_paysera_test_mode" => s.test_mode = val == "1",
+            "paysera_project_id" => s.project_id = val.to_string(),
+            "paysera_project_password" => s.project_password = val.to_string(),
+            "paysera_public_base_url" => s.public_base_url = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(s)
+}
+
+#[cfg(feature = "server")]
+pub async fn load_airwallex_settings() -> Result<AirwallexSettings, String> {
+    use crate::db::query;
+    let rows = query("SELECT key, value FROM setting")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = AirwallexSettings::default();
+    for v in rows.iter() {
+        let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+        let val = v.get("value").and_then(|x| x.as_str()).unwrap_or("");
+        match key {
+            "plugin_airwallex_enabled" => s.enabled = val == "1",
+            "plugin_airwallex_test_mode" => s.test_mode = val == "1",
+            "airwallex_api_key" => s.api_key = val.to_string(),
+            "airwallex_client_id" => s.client_id = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(s)
+}
+
+#[server]
+pub async fn payment_providers() -> Result<Vec<PaymentPluginInfo>, ServerFnError> {
+    crate::payments::list().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn get_paysera_settings(token: String) -> Result<PayseraSettings, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    load_paysera_settings().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn save_paysera_settings(
+    token: String,
+    settings: PayseraSettings,
+) -> Result<PayseraSettings, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+    crate::server::guard::require_admin(&token).await?;
+    if settings.enabled
+        && (settings.project_id.trim().is_empty() || settings.project_password.trim().is_empty())
+    {
+        return Err(ServerFnError::new("err.plugin_incomplete"));
+    }
+    let flag = if settings.enabled { "1" } else { "0" };
+    let test_flag = if settings.test_mode { "1" } else { "0" };
+    let statements = vec![
+        upsert_setting("plugin_paysera_enabled", flag),
+        upsert_setting("plugin_paysera_test_mode", test_flag),
+        upsert_setting("paysera_project_id", &settings.project_id),
+        upsert_setting("paysera_project_password", &settings.project_password),
+        upsert_setting("paysera_public_base_url", &settings.public_base_url),
+    ];
+    crate::db::transaction_multi(statements)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(settings)
+}
+
+#[server]
+pub async fn get_airwallex_settings(token: String) -> Result<AirwallexSettings, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    load_airwallex_settings().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn save_airwallex_settings(
+    token: String,
+    settings: AirwallexSettings,
+) -> Result<AirwallexSettings, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+    crate::server::guard::require_admin(&token).await?;
+    if settings.enabled
+        && (settings.api_key.trim().is_empty() || settings.client_id.trim().is_empty())
+    {
+        return Err(ServerFnError::new("err.plugin_incomplete"));
+    }
+    let flag = if settings.enabled { "1" } else { "0" };
+    let test_flag = if settings.test_mode { "1" } else { "0" };
+    let statements = vec![
+        upsert_setting("plugin_airwallex_enabled", flag),
+        upsert_setting("plugin_airwallex_test_mode", test_flag),
+        upsert_setting("airwallex_api_key", &settings.api_key),
+        upsert_setting("airwallex_client_id", &settings.client_id),
+    ];
+    crate::db::transaction_multi(statements)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(settings)
+}
+
+#[server]
+pub async fn save_stripe_enabled(
+    token: String,
+    enabled: bool,
+) -> Result<bool, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+    crate::server::guard::require_admin(&token).await?;
+    let value = if enabled { "1" } else { "0" };
+    crate::db::transaction_multi(vec![upsert_setting("plugin_stripe_enabled", value)])
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(enabled)
+}
+
+/// Създава сесия при избрания доставчик и връща URL за пренасочване.
+#[server]
+pub async fn create_payment_session(
+    token: String,
+    order_id: String,
+    provider: String,
+) -> Result<PaymentSession, ServerFnError> {
+    let user = crate::server::guard::require_user(&token).await?;
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    if order.user_id != user.id.clone().unwrap_or_default() {
+        return Err(ServerFnError::new("err.forbidden"));
+    }
+    if order.status == crate::models::ORDER_STATUS_PAID {
+        return Err(ServerFnError::new("err.already_paid"));
+    }
+    crate::payments::create_session(&provider, &order)
+        .await
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn get_stripe_enabled(token: String) -> Result<bool, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    plugin_enabled("stripe").await.map_err(ServerFnError::new)
+}

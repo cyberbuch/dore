@@ -1021,3 +1021,226 @@ pub async fn econt_cancel_shipment(token: String, order_id: String) -> Result<()
     .map_err(ServerFnError::new)?;
     Ok(())
 }
+
+// ---------- Плъгин Speedy ----------
+
+/// Настройки на плъгина Speedy — Админ → Настройки, база (`setting`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpeedySettings {
+    pub enabled: bool,
+    pub username: String,
+    pub password: String,
+    /// Код на услуга (serviceId) за товарителниците.
+    pub service_id: String,
+    pub sender_name: String,
+    pub sender_phone: String,
+    pub sender_email: String,
+    pub sender_city: String,
+    pub sender_post_code: String,
+    pub sender_address: String,
+    /// Офис за отдалечане (dropoffOfficeId) — по избор.
+    pub sender_office_id: String,
+    pub default_weight: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpeedyShipment {
+    pub shipment_id: String,
+    pub parcel_id: String,
+    pub total: String,
+    pub currency: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SpeedyStatus {
+    pub parcel_id: String,
+    pub description: String,
+    pub place: String,
+    pub datetime: String,
+}
+
+#[cfg(feature = "server")]
+pub async fn load_speedy_settings() -> Result<SpeedySettings, String> {
+    use crate::db::query;
+    let rows = query("SELECT key, value FROM setting")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = SpeedySettings::default();
+    for v in rows.iter() {
+        let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+        let val = v.get("value").and_then(|x| x.as_str()).unwrap_or("");
+        match key {
+            "plugin_speedy_enabled" => s.enabled = val == "1",
+            "speedy_username" => s.username = val.to_string(),
+            "speedy_password" => s.password = val.to_string(),
+            "speedy_service_id" => s.service_id = val.to_string(),
+            "speedy_sender_name" => s.sender_name = val.to_string(),
+            "speedy_sender_phone" => s.sender_phone = val.to_string(),
+            "speedy_sender_email" => s.sender_email = val.to_string(),
+            "speedy_sender_city" => s.sender_city = val.to_string(),
+            "speedy_sender_post_code" => s.sender_post_code = val.to_string(),
+            "speedy_sender_address" => s.sender_address = val.to_string(),
+            "speedy_sender_office_id" => s.sender_office_id = val.to_string(),
+            "speedy_default_weight" => s.default_weight = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(s)
+}
+
+#[server]
+pub async fn get_speedy_settings(token: String) -> Result<SpeedySettings, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    load_speedy_settings().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn save_speedy_settings(
+    token: String,
+    settings: SpeedySettings,
+) -> Result<SpeedySettings, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+    crate::server::guard::require_admin(&token).await?;
+
+    if settings.enabled {
+        let office = !settings.sender_office_id.trim().is_empty();
+        let mut required: Vec<&String> = vec![
+            &settings.username,
+            &settings.password,
+            &settings.service_id,
+            &settings.sender_name,
+            &settings.sender_phone,
+            &settings.sender_email,
+        ];
+        if !office {
+            required.push(&settings.sender_city);
+            required.push(&settings.sender_post_code);
+            required.push(&settings.sender_address);
+        }
+        if required.iter().any(|v| v.trim().is_empty()) {
+            return Err(ServerFnError::new("err.plugin_incomplete"));
+        }
+        if settings.service_id.trim().parse::<i64>().is_err() {
+            return Err(ServerFnError::new("err.speedy_service"));
+        }
+    }
+
+    let flag = if settings.enabled { "1" } else { "0" };
+    let weight = if settings.default_weight.trim().is_empty() {
+        "1"
+    } else {
+        settings.default_weight.trim()
+    };
+    let statements = vec![
+        upsert_setting("plugin_speedy_enabled", flag),
+        upsert_setting("speedy_username", &settings.username),
+        upsert_setting("speedy_password", &settings.password),
+        upsert_setting("speedy_service_id", &settings.service_id),
+        upsert_setting("speedy_sender_name", &settings.sender_name),
+        upsert_setting("speedy_sender_phone", &settings.sender_phone),
+        upsert_setting("speedy_sender_email", &settings.sender_email),
+        upsert_setting("speedy_sender_city", &settings.sender_city),
+        upsert_setting("speedy_sender_post_code", &settings.sender_post_code),
+        upsert_setting("speedy_sender_address", &settings.sender_address),
+        upsert_setting("speedy_sender_office_id", &settings.sender_office_id),
+        upsert_setting("speedy_default_weight", weight),
+    ];
+    crate::db::transaction_multi(statements)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(settings)
+}
+
+#[server]
+pub async fn speedy_test(token: String) -> Result<String, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_speedy_settings().await.map_err(ServerFnError::new)?;
+    if settings.username.trim().is_empty() || settings.password.trim().is_empty() {
+        return Err(ServerFnError::new("err.plugin_not_configured"));
+    }
+    crate::plugins::speedy::test_connection(&settings)
+        .await
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn speedy_create_shipment(
+    token: String,
+    order_id: String,
+) -> Result<SpeedyShipment, ServerFnError> {
+    use crate::db_helpers::sq;
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_speedy_settings().await.map_err(ServerFnError::new)?;
+    if !settings.enabled {
+        return Err(ServerFnError::new("err.plugin_not_enabled"));
+    }
+    if settings.username.trim().is_empty() || settings.password.trim().is_empty() {
+        return Err(ServerFnError::new("err.plugin_not_configured"));
+    }
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    let shipment = crate::plugins::speedy::create_shipment(&settings, &order)
+        .await
+        .map_err(ServerFnError::new)?;
+    crate::db::query(&format!(
+        "UPDATE orders SET shipping_carrier = 'speedy', shipping_num = {}, \
+         shipping_parcel_id = {}, shipping_pdf = {} WHERE id = type::thing({})",
+        sq(&shipment.shipment_id),
+        sq(&shipment.parcel_id),
+        sq(&shipment.shipment_id),
+        sq(&order_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(shipment)
+}
+
+#[server]
+pub async fn speedy_track(token: String, order_id: String) -> Result<SpeedyStatus, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_speedy_settings().await.map_err(ServerFnError::new)?;
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    let parcel_id = order
+        .shipping_parcel_id
+        .clone()
+        .filter(|v| !v.is_empty())
+        .or_else(|| order.shipping_num.clone())
+        .ok_or_else(|| ServerFnError::new("err.speedy_not_created"))?;
+    crate::plugins::speedy::track(&settings, &parcel_id)
+        .await
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn speedy_cancel_shipment(token: String, order_id: String) -> Result<(), ServerFnError> {
+    use crate::db_helpers::sq;
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_speedy_settings().await.map_err(ServerFnError::new)?;
+    if !settings.enabled {
+        return Err(ServerFnError::new("err.plugin_not_enabled"));
+    }
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    let shipment_id = order
+        .shipping_num
+        .clone()
+        .ok_or_else(|| ServerFnError::new("err.speedy_not_created"))?;
+    crate::plugins::speedy::cancel(&settings, &shipment_id)
+        .await
+        .map_err(ServerFnError::new)?;
+    crate::db::query(&format!(
+        "UPDATE orders SET shipping_num = NONE, shipping_parcel_id = NONE, \
+         shipping_pdf = NONE, shipping_carrier = NONE WHERE id = type::thing({})",
+        sq(&order_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(())
+}

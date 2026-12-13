@@ -133,7 +133,7 @@ fn build_create_xml(s: &EcontSettings, order: &Order) -> Result<String, String> 
     ));
     x.push_str("</sender>");
 
-    let (street_name, street_num) = split_street(&receiver.street);
+    let (street_name, street_num) = super::split_street(&receiver.street);
     x.push_str("<receiver><country_code>BGR</country_code>");
     x.push_str(&format!(
         "<city>{}</city><name>{}</name><street>{}</street><street_num>{}</street_num><phone_num>{}</phone_num>",
@@ -249,27 +249,7 @@ fn strip_cdata(value: &str) -> String {
         .unwrap_or_else(|| trimmed.to_string())
 }
 
-/// Разделя свободния адрес на име на улица и номер („ул. Витоша 10“ →
-/// „Витоша“, „10“). Еконт иска двете полета поотделно.
-fn split_street(raw: &str) -> (String, String) {
-    let mut name = raw.trim();
-    for prefix in [
-        "ул. ", "ул.", "Ул. ", "Ул.", "бул. ", "бул.", "Бул. ", "Бул.", "ж.к. ",
-    ] {
-        if let Some(rest) = name.strip_prefix(prefix) {
-            name = rest.trim_start();
-            break;
-        }
-    }
-    let split_at = name
-        .char_indices()
-        .rev()
-        .find(|(_, c)| !c.is_ascii_digit())
-        .map(|(i, c)| i + c.len_utf8())
-        .unwrap_or(0);
-    let (street, num) = name.split_at(split_at);
-    (street.trim().to_string(), num.trim().to_string())
-}
+/// Разделя свободния адрес на име на улица и номер — виж plugins::split_street.
 
 fn tag_value(xml: &str, name: &str) -> Option<String> {
     let open = format!("<{name}>");
@@ -290,14 +270,6 @@ fn section_value(xml: &str, section: &str, tag: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn splits_street_name_and_number() {
-        assert_eq!(split_street("ул. Витоша 10"), ("Витоша".into(), "10".into()));
-        assert_eq!(split_street("бул. Варна 3"), ("Варна".into(), "3".into()));
-        assert_eq!(split_street("Несебър 12"), ("Несебър".into(), "12".into()));
-        assert_eq!(split_street("Централна"), ("Централна".into(), "".into()));
-    }
 
     #[test]
     fn escapes_xml_specials() {

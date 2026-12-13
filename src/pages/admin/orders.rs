@@ -5,7 +5,7 @@ use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
     admin_list_orders, econt_cancel_shipment, econt_create_shipment, econt_track,
-    set_order_status,
+    set_order_status, speedy_cancel_shipment, speedy_create_shipment, speedy_track,
 };
 use dioxus::prelude::*;
 
@@ -134,23 +134,35 @@ pub fn AdminOrders() -> Element {
                                         }
                                         td {
                                             if let Some(num) = o.shipping_num.clone().filter(|n| !n.is_empty()) {
+                                                {
+                                                let carrier = o.shipping_carrier.clone().unwrap_or_default();
+                                                rsx! {
                                                 div { style: "display: flex; gap: 6px; align-items: center; flex-wrap: wrap;",
                                                     span { class: "muted small",
-                                                        "{o.shipping_carrier.as_deref().unwrap_or(\"econt\")}: {num}"
+                                                        "{carrier}: {num}"
                                                     }
                                                     button {
                                                         class: "btn btn-ghost btn-sm",
                                                         onclick: {
                                                             let id = o.id.clone();
+                                                            let is_speedy = carrier == "speedy";
                                                             move |_| {
                                                                 let token = crate::auth::sess_token();
                                                                 let oid = id.clone();
                                                                 spawn(async move {
-                                                                    match econt_track(token, oid).await {
-                                                                        Ok(st) => notice.set(Some(format!(
+                                                                    let result = if is_speedy {
+                                                                        speedy_track(token, oid).await.map(|st| format!(
+                                                                            "{}: {} {}",
+                                                                            st.parcel_id, st.description, st.place
+                                                                        ))
+                                                                    } else {
+                                                                        econt_track(token, oid).await.map(|st| format!(
                                                                             "{}: {} {}",
                                                                             st.loading_num, st.short_status, st.status_step
-                                                                        ))),
+                                                                        ))
+                                                                    };
+                                                                    match result {
+                                                                        Ok(msg) => notice.set(Some(msg)),
                                                                         Err(e) => notice.set(Some(tr(&e.to_string()))),
                                                                     }
                                                                 });
@@ -162,11 +174,17 @@ pub fn AdminOrders() -> Element {
                                                         class: "btn btn-ghost btn-sm",
                                                         onclick: {
                                                             let id = o.id.clone();
+                                                            let is_speedy = carrier == "speedy";
                                                             move |_| {
                                                                 let token = crate::auth::sess_token();
                                                                 let oid = id.clone();
                                                                 spawn(async move {
-                                                                    match econt_cancel_shipment(token, oid).await {
+                                                                    let result = if is_speedy {
+                                                                        speedy_cancel_shipment(token, oid).await.map(|_| ())
+                                                                    } else {
+                                                                        econt_cancel_shipment(token, oid).await.map(|_| ())
+                                                                    };
+                                                                    match result {
                                                                         Ok(_) => {
                                                                             notice.set(Some(i18n::t("admin.plugins.cancel_ok").to_string()));
                                                                             tick += 1;
@@ -179,30 +197,58 @@ pub fn AdminOrders() -> Element {
                                                         {i18n::t("admin.plugins.cancel")}
                                                     }
                                                 }
+                                                }
+                                                }
                                             } else {
-                                                button {
-                                                    class: "btn btn-secondary btn-sm",
-                                                    onclick: {
-                                                        let id = o.id.clone();
-                                                        move |_| {
-                                                            let token = crate::auth::sess_token();
-                                                            let oid = id.clone();
-                                                            spawn(async move {
-                                                                match econt_create_shipment(token, oid).await {
-                                                                    Ok(s) => {
-                                                                        let mut msg = format!("{} {}", i18n::t("admin.plugins.create"), s.loading_num);
-                                                                        if !s.total.is_empty() {
-                                                                            msg.push_str(&format!(" — {} {}", s.total, s.currency));
+                                                div { style: "display: flex; gap: 6px; flex-wrap: wrap;",
+                                                    button {
+                                                        class: "btn btn-secondary btn-sm",
+                                                        onclick: {
+                                                            let id = o.id.clone();
+                                                            move |_| {
+                                                                let token = crate::auth::sess_token();
+                                                                let oid = id.clone();
+                                                                spawn(async move {
+                                                                    match econt_create_shipment(token, oid).await {
+                                                                        Ok(s) => {
+                                                                            let mut msg = format!("{} {}", i18n::t("admin.plugins.create"), s.loading_num);
+                                                                            if !s.total.is_empty() {
+                                                                                msg.push_str(&format!(" — {} {}", s.total, s.currency));
+                                                                            }
+                                                                            notice.set(Some(msg));
+                                                                            tick += 1;
                                                                         }
-                                                                        notice.set(Some(msg));
-                                                                        tick += 1;
+                                                                        Err(e) => notice.set(Some(tr(&e.to_string()))),
                                                                     }
-                                                                    Err(e) => notice.set(Some(tr(&e.to_string()))),
-                                                                }
-                                                            });
-                                                        }
-                                                    },
-                                                    {i18n::t("admin.plugins.create")}
+                                                                });
+                                                            }
+                                                        },
+                                                        {i18n::t("admin.plugins.create_econt")}
+                                                    }
+                                                    button {
+                                                        class: "btn btn-secondary btn-sm",
+                                                        onclick: {
+                                                            let id = o.id.clone();
+                                                            move |_| {
+                                                                let token = crate::auth::sess_token();
+                                                                let oid = id.clone();
+                                                                spawn(async move {
+                                                                    match speedy_create_shipment(token, oid).await {
+                                                                        Ok(s) => {
+                                                                            let mut msg = format!("{} {}", i18n::t("admin.plugins.create"), s.shipment_id);
+                                                                            if !s.total.is_empty() {
+                                                                                msg.push_str(&format!(" — {} {}", s.total, s.currency));
+                                                                            }
+                                                                            notice.set(Some(msg));
+                                                                            tick += 1;
+                                                                        }
+                                                                        Err(e) => notice.set(Some(tr(&e.to_string()))),
+                                                                    }
+                                                                });
+                                                            }
+                                                        },
+                                                        {i18n::t("admin.plugins.create_speedy")}
+                                                    }
                                                 }
                                             }
                                         }

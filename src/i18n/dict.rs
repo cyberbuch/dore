@@ -159,6 +159,42 @@ translations! {
         bg: "Еконт отхвърли заявката — вижте логовете за детайли.",
         en: "Econt rejected the request — check the logs for details."
     },
+    "err.plugin_no_address" => {
+        bg: "Поръчката няма адрес за доставка.",
+        en: "The order has no delivery address."
+    },
+    "err.speedy_request" => {
+        bg: "Заявката към Speedy не беше изпълнена. Опитайте отново.",
+        en: "The Speedy request failed. Please retry."
+    },
+    "err.speedy_auth" => {
+        bg: "Неуспешно удостоверяване с Speedy — проверете потребител и парола.",
+        en: "Speedy authentication failed — check username and password."
+    },
+    "err.speedy_error" => {
+        bg: "Speedy отхвърли заявката — вижте логовете за детайли.",
+        en: "Speedy rejected the request — check the logs for details."
+    },
+    "err.speedy_not_found" => {
+        bg: "Пратката не е намерена в Speedy.",
+        en: "Parcel not found in Speedy."
+    },
+    "err.speedy_not_created" => {
+        bg: "За тази поръчка няма създадена товарителница.",
+        en: "No waybill has been created for this order."
+    },
+    "err.speedy_service" => {
+        bg: "Неверен код на услуга (serviceId).",
+        en: "Invalid service id (serviceId)."
+    },
+    "err.speedy_weight" => {
+        bg: "Неверно тегло по подразбиране.",
+        en: "Invalid default weight."
+    },
+    "err.speedy_office" => {
+        bg: "Неверен код на офис за отдалечане.",
+        en: "Invalid drop-off office id."
+    },
     "err.order_not_found" => { bg: "Поръчката не е намерена.", en: "Order not found." },
     "err.r2_not_configured" => {
         bg: "R2 не е конфигуриран — попълнете настройките в Админ → Настройки.",
@@ -583,8 +619,8 @@ translations! {
     // Плъгини за куриери
     "admin.plugins.title" => { bg: "Куриерски плъгини", en: "Courier plugins" },
     "admin.plugins.hint" => {
-        bg: "Плъгините се активират по желание; настройките се пазят в базата. Еконт използва XML API — товарителница, статус и отказ.",
-        en: "Plugins are activated on demand; settings are stored in the database. Econt uses the XML API — waybill, status and cancel."
+        bg: "Плъгините се активират по желание; настройките се пазят в базата. Еконт използва XML API, Speedy — JSON API (товарителница, статус, отказ).",
+        en: "Plugins are activated on demand; settings are stored in the database. Econt uses the XML API, Speedy the JSON API (waybill, status, cancel)."
     },
     "admin.plugins.enable" => { bg: "Активиран", en: "Enabled" },
     "admin.plugins.username" => { bg: "Потребител в e-Econt", en: "e-Econt username" },
@@ -608,9 +644,16 @@ translations! {
     "admin.plugins.default_weight" => { bg: "Тегло по подразбиране (кг)", en: "Default weight (kg)" },
     "admin.plugins.test" => { bg: "Тест", en: "Test" },
     "admin.plugins.test_ok" => {
-        bg: "Връзката с Еконт е наред:",
-        en: "Econt connection is OK:"
+        bg: "Връзката е наред:",
+        en: "Connection is OK:"
     },
+    "admin.plugins.service_id" => { bg: "Услуга (serviceId)", en: "Service (serviceId)" },
+    "admin.plugins.sender_office_id" => {
+        bg: "Офис за отдалечане (dropoffOfficeId, по избор)",
+        en: "Drop-off office (dropoffOfficeId, optional)"
+    },
+    "admin.plugins.create_econt" => { bg: "Еконт: товарителница", en: "Econt: waybill" },
+    "admin.plugins.create_speedy" => { bg: "Speedy: товарителница", en: "Speedy: waybill" },
     "admin.plugins.create" => { bg: "Създай товарителница", en: "Create waybill" },
     "admin.plugins.track" => { bg: "Статус", en: "Status" },
     "admin.plugins.cancel" => { bg: "Отказ", en: "Cancel" },

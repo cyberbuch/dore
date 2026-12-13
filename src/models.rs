@@ -275,6 +275,7 @@ pub struct Order {
     /// Куриер (плъгин) и номер на товарителницата, ако е създадена.
     pub shipping_carrier: Option<String>,
     pub shipping_num: Option<String>,
+    pub shipping_parcel_id: Option<String>,
     pub shipping_pdf: Option<String>,
 }
 

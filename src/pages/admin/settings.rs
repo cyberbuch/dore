@@ -3,9 +3,9 @@ use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    get_econt_settings, get_r2_settings, get_smtp_settings, plugin_catalog, save_econt_settings,
-    save_r2_settings, save_smtp_settings, smtp_test, econt_test, EcontSettings, PluginInfo,
-    R2Settings, SmtpSettings,
+    get_econt_settings, get_r2_settings, get_smtp_settings, get_speedy_settings, plugin_catalog,
+    save_econt_settings, save_r2_settings, save_smtp_settings, save_speedy_settings, smtp_test,
+    econt_test, speedy_test, EcontSettings, PluginInfo, R2Settings, SmtpSettings, SpeedySettings,
 };
 use crate::pages::invoice_api::{get_shop_settings, save_shop_settings, ShopSettings};
 use dioxus::prelude::*;
@@ -58,6 +58,7 @@ pub fn AdminSettings() -> Element {
     let mut smtp_test_ok = use_signal(|| false);
 
     let mut plugins_loaded = use_signal(|| false);
+    let mut speedy_loaded = use_signal(|| false);
     let mut plugin_list = use_signal(Vec::<PluginInfo>::new);
     let mut f_econt_enabled = use_signal(|| false);
     let mut f_econt_test_mode = use_signal(|| false);
@@ -77,6 +78,24 @@ pub fn AdminSettings() -> Element {
     let mut econt_saved = use_signal(|| false);
     let mut econt_test_msg = use_signal(String::new);
     let mut econt_test_busy = use_signal(|| false);
+
+    let mut f_speedy_enabled = use_signal(|| false);
+    let mut f_speedy_username = use_signal(String::new);
+    let mut f_speedy_password = use_signal(String::new);
+    let mut f_speedy_service_id = use_signal(String::new);
+    let mut f_speedy_sender_name = use_signal(String::new);
+    let mut f_speedy_sender_phone = use_signal(String::new);
+    let mut f_speedy_sender_email = use_signal(String::new);
+    let mut f_speedy_sender_city = use_signal(String::new);
+    let mut f_speedy_sender_post = use_signal(String::new);
+    let mut f_speedy_sender_address = use_signal(String::new);
+    let mut f_speedy_sender_office = use_signal(String::new);
+    let mut f_speedy_weight = use_signal(|| "1".to_string());
+    let mut speedy_busy = use_signal(|| false);
+    let mut speedy_error = use_signal(|| None::<String>);
+    let mut speedy_saved = use_signal(|| false);
+    let mut speedy_test_msg = use_signal(String::new);
+    let mut speedy_test_busy = use_signal(|| false);
 
     let settings = use_server_future(move || {
         let token = crate::auth::sess_token();
@@ -106,6 +125,12 @@ pub fn AdminSettings() -> Element {
         let token = crate::auth::sess_token();
         let _ = tick();
         async move { get_econt_settings(token).await }
+    })?;
+
+    let speedy = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { get_speedy_settings(token).await }
     })?;
 
     // Зареждаме стойностите във формата веднъж при първи отговор.
@@ -177,6 +202,34 @@ pub fn AdminSettings() -> Element {
                 f_econt_sender_address.set(f_address());
             }
             plugins_loaded.set(true);
+        }
+    }
+
+    if let Some(Ok(s)) = &*speedy.read() {
+        if !speedy_loaded() {
+            f_speedy_enabled.set(s.enabled);
+            f_speedy_username.set(s.username.clone());
+            f_speedy_password.set(s.password.clone());
+            f_speedy_service_id.set(s.service_id.clone());
+            f_speedy_sender_name.set(s.sender_name.clone());
+            f_speedy_sender_phone.set(s.sender_phone.clone());
+            f_speedy_sender_email.set(s.sender_email.clone());
+            f_speedy_sender_city.set(s.sender_city.clone());
+            f_speedy_sender_post.set(s.sender_post_code.clone());
+            f_speedy_sender_address.set(s.sender_address.clone());
+            f_speedy_sender_office.set(s.sender_office_id.clone());
+            f_speedy_weight.set(if s.default_weight.trim().is_empty() {
+                "1".to_string()
+            } else {
+                s.default_weight.clone()
+            });
+            if f_speedy_sender_name().trim().is_empty() {
+                f_speedy_sender_name.set(f_name());
+            }
+            if f_speedy_sender_address().trim().is_empty() {
+                f_speedy_sender_address.set(f_address());
+            }
+            speedy_loaded.set(true);
         }
     }
 
@@ -410,13 +463,25 @@ pub fn AdminSettings() -> Element {
                         h2 { style: "margin-top: 0;", "{p.name}" }
                         p { class: "hint", style: "margin-bottom: 14px;", {i18n::t("admin.plugins.hint")} }
 
-                        label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
-                            input {
-                                r#type: "checkbox",
-                                checked: f_econt_enabled(),
-                                onchange: move |e| f_econt_enabled.set(e.checked()),
+                        if p.id == "econt" {
+                            label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: f_econt_enabled(),
+                                    onchange: move |e| f_econt_enabled.set(e.checked()),
+                                }
+                                {i18n::t("admin.plugins.enable")}
                             }
-                            {i18n::t("admin.plugins.enable")}
+                        }
+                        if p.id == "speedy" {
+                            label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: f_speedy_enabled(),
+                                    onchange: move |e| f_speedy_enabled.set(e.checked()),
+                                }
+                                {i18n::t("admin.plugins.enable")}
+                            }
                         }
 
                         if p.id == "econt" {
@@ -450,7 +515,30 @@ pub fn AdminSettings() -> Element {
                             setting_field { label: i18n::t("admin.plugins.default_weight"), value: f_econt_weight }
                         }
 
-                        if let Some(err) = econt_error().as_ref() {
+                        if p.id == "speedy" {
+                            setting_field { label: i18n::t("admin.plugins.username"), value: f_speedy_username }
+                            div { class: "form-group",
+                                label { class: "label", {i18n::t("admin.plugins.password")} }
+                                input {
+                                    r#type: "password",
+                                    class: "input",
+                                    value: "{f_speedy_password}",
+                                    oninput: move |e| f_speedy_password.set(e.value()),
+                                }
+                            }
+                            setting_field { label: i18n::t("admin.plugins.service_id"), value: f_speedy_service_id }
+                            setting_field { label: i18n::t("admin.plugins.sender_name"), value: f_speedy_sender_name }
+                            setting_field { label: i18n::t("admin.plugins.sender_phone"), value: f_speedy_sender_phone }
+                            setting_field { label: i18n::t("admin.plugins.sender_email"), value: f_speedy_sender_email }
+                            setting_field { label: i18n::t("admin.plugins.sender_city"), value: f_speedy_sender_city }
+                            setting_field { label: i18n::t("admin.plugins.sender_post_code"), value: f_speedy_sender_post }
+                            setting_field { label: i18n::t("admin.plugins.sender_address"), value: f_speedy_sender_address }
+                            setting_field { label: i18n::t("admin.plugins.sender_office_id"), value: f_speedy_sender_office }
+                            setting_field { label: i18n::t("admin.plugins.default_weight"), value: f_speedy_weight }
+                        }
+
+                        if p.id == "econt" {
+                            if let Some(err) = econt_error().as_ref() {
                             Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
                         }
                         if !econt_test_msg().is_empty() {
@@ -515,6 +603,76 @@ pub fn AdminSettings() -> Element {
                                         }
                                     });
                                 },
+                            }
+                        }
+                        }
+
+                        if p.id == "speedy" {
+                            if let Some(err) = speedy_error().as_ref() {
+                                Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+                            }
+                            if !speedy_test_msg().is_empty() {
+                                Alert { message: speedy_test_msg(), alert_type: Some("info".to_string()) }
+                            }
+                            if speedy_saved() {
+                                Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+                            }
+
+                            div { style: "display: flex; gap: 10px; flex-wrap: wrap;",
+                                Button {
+                                    text: if speedy_test_busy() { i18n::t("common.loading") } else { i18n::t("admin.plugins.test") },
+                                    disabled: Some(speedy_test_busy()),
+                                    variant: Some("secondary".to_string()),
+                                    onclick: move |_| {
+                                        let token = crate::auth::sess_token();
+                                        speedy_test_busy.set(true);
+                                        speedy_error.set(None);
+                                        speedy_test_msg.set(String::new());
+                                        spawn(async move {
+                                            match speedy_test(token).await {
+                                                Ok(client_id) => {
+                                                    speedy_test_busy.set(false);
+                                                    speedy_test_msg.set(format!("{} {}", i18n::t("admin.plugins.test_ok"), client_id));
+                                                }
+                                                Err(e) => {
+                                                    speedy_test_busy.set(false);
+                                                    speedy_error.set(Some(tr(&e.to_string())));
+                                                }
+                                            }
+                                        });
+                                    },
+                                }
+                                Button {
+                                    text: if speedy_busy() { i18n::t("common.loading") } else { i18n::t("common.save") },
+                                    disabled: Some(speedy_busy()),
+                                    onclick: move |_| {
+                                        let token = crate::auth::sess_token();
+                                        let s = SpeedySettings {
+                                            enabled: f_speedy_enabled(),
+                                            username: f_speedy_username().trim().to_string(),
+                                            password: f_speedy_password().trim().to_string(),
+                                            service_id: f_speedy_service_id().trim().to_string(),
+                                            sender_name: f_speedy_sender_name().trim().to_string(),
+                                            sender_phone: f_speedy_sender_phone().trim().to_string(),
+                                            sender_email: f_speedy_sender_email().trim().to_string(),
+                                            sender_city: f_speedy_sender_city().trim().to_string(),
+                                            sender_post_code: f_speedy_sender_post().trim().to_string(),
+                                            sender_address: f_speedy_sender_address().trim().to_string(),
+                                            sender_office_id: f_speedy_sender_office().trim().to_string(),
+                                            default_weight: f_speedy_weight().trim().to_string(),
+                                        };
+                                        speedy_busy.set(true);
+                                        speedy_error.set(None);
+                                        speedy_saved.set(false);
+                                        speedy_test_msg.set(String::new());
+                                        spawn(async move {
+                                            match save_speedy_settings(token, s).await {
+                                                Ok(_) => { speedy_busy.set(false); speedy_saved.set(true); }
+                                                Err(e) => { speedy_busy.set(false); speedy_error.set(Some(tr(&e.to_string()))); }
+                                            }
+                                        });
+                                    },
+                                }
                             }
                         }
                     }

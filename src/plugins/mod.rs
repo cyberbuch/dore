@@ -4,6 +4,7 @@
 //! да се активира/деактивира от админ панела; настройките му се пазят
 //! в таблица `setting` (ключове `plugin_<id>_*`).
 
+pub mod boxnow;
 pub mod econt;
 pub mod speedy;
 
@@ -11,13 +12,14 @@ pub use crate::pages::admin_api::PluginInfo;
 
 /// Регистърът на плъгините — нов куриер се добавя с един ред тук.
 pub fn catalog_ids() -> Vec<&'static str> {
-    vec!["econt", "speedy"]
+    vec!["econt", "speedy", "boxnow"]
 }
 
 pub fn plugin_name(id: &str) -> String {
     match id {
         "econt" => "Еконт".to_string(),
         "speedy" => "Speedy".to_string(),
+        "boxnow" => "BoxNow".to_string(),
         other => other.to_string(),
     }
 }

@@ -195,6 +195,26 @@ translations! {
         bg: "Неверен код на офис за отдалечане.",
         en: "Invalid drop-off office id."
     },
+    "err.boxnow_request" => {
+        bg: "Заявката към BoxNow не беше изпълнена. Опитайте отново.",
+        en: "The BoxNow request failed. Please retry."
+    },
+    "err.boxnow_auth" => {
+        bg: "Неуспешно удостоверяване с BoxNow — проверете Client ID и Client Secret.",
+        en: "BoxNow authentication failed — check Client ID and Client Secret."
+    },
+    "err.boxnow_error" => {
+        bg: "BoxNow отхвърли заявката — вижте логовете за детайли.",
+        en: "BoxNow rejected the request — check the logs for details."
+    },
+    "err.boxnow_not_created" => {
+        bg: "За тази поръчка няма създадена товарителница.",
+        en: "No waybill has been created for this order."
+    },
+    "err.boxnow_weight" => {
+        bg: "Неверно тегло по подразбиране.",
+        en: "Invalid default weight."
+    },
     "err.order_not_found" => { bg: "Поръчката не е намерена.", en: "Order not found." },
     "err.r2_not_configured" => {
         bg: "R2 не е конфигуриран — попълнете настройките в Админ → Настройки.",
@@ -654,6 +674,21 @@ translations! {
     },
     "admin.plugins.create_econt" => { bg: "Еконт: товарителница", en: "Econt: waybill" },
     "admin.plugins.create_speedy" => { bg: "Speedy: товарителница", en: "Speedy: waybill" },
+    "admin.plugins.create_boxnow" => { bg: "BoxNow: товарителница", en: "BoxNow: waybill" },
+    "admin.plugins.client_id" => { bg: "Client ID", en: "Client ID" },
+    "admin.plugins.client_secret" => { bg: "Client Secret", en: "Client Secret" },
+    "admin.plugins.origin_location_id" => {
+        bg: "Точка за вземане (locationId от /origins)",
+        en: "Pick-up point (locationId from /origins)"
+    },
+    "admin.plugins.destination_location_id" => {
+        bg: "Шкаф за доставка (locationId от /destinations)",
+        en: "Destination locker (locationId from /destinations)"
+    },
+    "admin.plugins.boxnow_locker_hint" => {
+        bg: "Статусът на пратката се публикува по webhook от BoxNow. Шкафът за доставка се задава тук по подразбиране; избор на шкаф от клиента при плащане е следваща стъпка.",
+        en: "Parcel status is published by the BoxNow webhook. The destination locker is set here by default; letting the customer pick a locker at checkout is the next step."
+    },
     "admin.plugins.create" => { bg: "Създай товарителница", en: "Create waybill" },
     "admin.plugins.track" => { bg: "Статус", en: "Status" },
     "admin.plugins.cancel" => { bg: "Отказ", en: "Cancel" },

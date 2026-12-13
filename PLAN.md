@@ -461,6 +461,11 @@ src/i18n/
   номер на пратка и отказ по shipment id. Бутон „Тест“ проверява
   креденшъла чрез `/client`; лошите креденшъли се разпознават по
   съобщението `invalid.credentials`.
+- **BoxNow** (партньорски API, шкафове): OAuth client credentials
+  (`/auth-sessions`), товарителница `POST /delivery-requests`, отказ
+  `POST /parcels/{id}:cancel`, статус по webhook. Настройки: client
+  credentials, тестова/продукционна среда, точка за вземане и шкаф за
+  доставка.
 
 ## 4. Договор: несъответствия в оригинала
 

@@ -1244,3 +1244,185 @@ pub async fn speedy_cancel_shipment(token: String, order_id: String) -> Result<(
     .map_err(ServerFnError::new)?;
     Ok(())
 }
+
+// ---------- Плъгин BoxNow ----------
+
+/// Настройки на плъгина BoxNow — Админ → Настройки, база (`setting`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BoxNowSettings {
+    pub enabled: bool,
+    /// true = stage ( sandbox ), false = production.
+    pub test_mode: bool,
+    pub client_id: String,
+    pub client_secret: String,
+    /// Склад/точка за вземане (locationId от /origins).
+    pub origin_location_id: String,
+    /// Шкаф за доставка (locationId от /destinations).
+    pub destination_location_id: String,
+    pub sender_name: String,
+    pub sender_phone: String,
+    pub sender_email: String,
+    pub default_weight: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BoxNowShipment {
+    pub reference_number: String,
+    pub parcel_id: String,
+}
+
+#[cfg(feature = "server")]
+pub async fn load_boxnow_settings() -> Result<BoxNowSettings, String> {
+    use crate::db::query;
+    let rows = query("SELECT key, value FROM setting")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = BoxNowSettings::default();
+    for v in rows.iter() {
+        let key = v.get("key").and_then(|x| x.as_str()).unwrap_or("");
+        let val = v.get("value").and_then(|x| x.as_str()).unwrap_or("");
+        match key {
+            "plugin_boxnow_enabled" => s.enabled = val == "1",
+            "plugin_boxnow_test_mode" => s.test_mode = val == "1",
+            "boxnow_client_id" => s.client_id = val.to_string(),
+            "boxnow_client_secret" => s.client_secret = val.to_string(),
+            "boxnow_origin_location_id" => s.origin_location_id = val.to_string(),
+            "boxnow_destination_location_id" => s.destination_location_id = val.to_string(),
+            "boxnow_sender_name" => s.sender_name = val.to_string(),
+            "boxnow_sender_phone" => s.sender_phone = val.to_string(),
+            "boxnow_sender_email" => s.sender_email = val.to_string(),
+            "boxnow_default_weight" => s.default_weight = val.to_string(),
+            _ => {}
+        }
+    }
+    Ok(s)
+}
+
+#[server]
+pub async fn get_boxnow_settings(token: String) -> Result<BoxNowSettings, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    load_boxnow_settings().await.map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn save_boxnow_settings(
+    token: String,
+    settings: BoxNowSettings,
+) -> Result<BoxNowSettings, ServerFnError> {
+    use crate::pages::invoice_api::upsert_setting;
+    crate::server::guard::require_admin(&token).await?;
+
+    if settings.enabled {
+        let required = [
+            &settings.client_id,
+            &settings.client_secret,
+            &settings.origin_location_id,
+            &settings.destination_location_id,
+            &settings.sender_name,
+            &settings.sender_phone,
+            &settings.sender_email,
+        ];
+        if required.iter().any(|v| v.trim().is_empty()) {
+            return Err(ServerFnError::new("err.plugin_incomplete"));
+        }
+    }
+
+    let flag = if settings.enabled { "1" } else { "0" };
+    let test_flag = if settings.test_mode { "1" } else { "0" };
+    let weight = if settings.default_weight.trim().is_empty() {
+        "1"
+    } else {
+        settings.default_weight.trim()
+    };
+    let statements = vec![
+        upsert_setting("plugin_boxnow_enabled", flag),
+        upsert_setting("plugin_boxnow_test_mode", test_flag),
+        upsert_setting("boxnow_client_id", &settings.client_id),
+        upsert_setting("boxnow_client_secret", &settings.client_secret),
+        upsert_setting("boxnow_origin_location_id", &settings.origin_location_id),
+        upsert_setting("boxnow_destination_location_id", &settings.destination_location_id),
+        upsert_setting("boxnow_sender_name", &settings.sender_name),
+        upsert_setting("boxnow_sender_phone", &settings.sender_phone),
+        upsert_setting("boxnow_sender_email", &settings.sender_email),
+        upsert_setting("boxnow_default_weight", weight),
+    ];
+    crate::db::transaction_multi(statements)
+        .await
+        .map_err(ServerFnError::new)?;
+    Ok(settings)
+}
+
+#[server]
+pub async fn boxnow_test(token: String) -> Result<String, ServerFnError> {
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_boxnow_settings().await.map_err(ServerFnError::new)?;
+    if settings.client_id.trim().is_empty() || settings.client_secret.trim().is_empty() {
+        return Err(ServerFnError::new("err.plugin_not_configured"));
+    }
+    crate::plugins::boxnow::test_connection(&settings)
+        .await
+        .map_err(ServerFnError::new)
+}
+
+#[server]
+pub async fn boxnow_create_shipment(
+    token: String,
+    order_id: String,
+) -> Result<BoxNowShipment, ServerFnError> {
+    use crate::db_helpers::sq;
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_boxnow_settings().await.map_err(ServerFnError::new)?;
+    if !settings.enabled {
+        return Err(ServerFnError::new("err.plugin_not_enabled"));
+    }
+    if settings.client_id.trim().is_empty() || settings.client_secret.trim().is_empty() {
+        return Err(ServerFnError::new("err.plugin_not_configured"));
+    }
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    let shipment = crate::plugins::boxnow::create_shipment(&settings, &order)
+        .await
+        .map_err(ServerFnError::new)?;
+    crate::db::query(&format!(
+        "UPDATE orders SET shipping_carrier = 'boxnow', shipping_num = {}, \
+         shipping_parcel_id = {} WHERE id = type::thing({})",
+        sq(&shipment.reference_number),
+        sq(&shipment.parcel_id),
+        sq(&order_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(shipment)
+}
+
+#[server]
+pub async fn boxnow_cancel_shipment(token: String, order_id: String) -> Result<(), ServerFnError> {
+    use crate::db_helpers::sq;
+    crate::server::guard::require_admin(&token).await?;
+    let settings = load_boxnow_settings().await.map_err(ServerFnError::new)?;
+    if !settings.enabled {
+        return Err(ServerFnError::new("err.plugin_not_enabled"));
+    }
+    let order = crate::pages::order_api::load_order(&order_id)
+        .await
+        .map_err(ServerFnError::new)?
+        .ok_or_else(|| ServerFnError::new("err.order_not_found"))?;
+    let parcel_id = order
+        .shipping_parcel_id
+        .clone()
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| ServerFnError::new("err.boxnow_not_created"))?;
+    crate::plugins::boxnow::cancel(&settings, &parcel_id)
+        .await
+        .map_err(ServerFnError::new)?;
+    crate::db::query(&format!(
+        "UPDATE orders SET shipping_num = NONE, shipping_parcel_id = NONE, \
+         shipping_pdf = NONE, shipping_carrier = NONE WHERE id = type::thing({})",
+        sq(&order_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(())
+}

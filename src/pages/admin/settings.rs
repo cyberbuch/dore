@@ -3,9 +3,11 @@ use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
-    get_econt_settings, get_r2_settings, get_smtp_settings, get_speedy_settings, plugin_catalog,
-    save_econt_settings, save_r2_settings, save_smtp_settings, save_speedy_settings, smtp_test,
-    econt_test, speedy_test, EcontSettings, PluginInfo, R2Settings, SmtpSettings, SpeedySettings,
+    boxnow_test, get_boxnow_settings, get_econt_settings, get_r2_settings, get_smtp_settings,
+    get_speedy_settings, plugin_catalog, save_boxnow_settings, save_econt_settings,
+    save_r2_settings, save_smtp_settings, save_speedy_settings, smtp_test, econt_test,
+    speedy_test, BoxNowSettings, EcontSettings, PluginInfo, R2Settings, SmtpSettings,
+    SpeedySettings,
 };
 use crate::pages::invoice_api::{get_shop_settings, save_shop_settings, ShopSettings};
 use dioxus::prelude::*;
@@ -97,6 +99,23 @@ pub fn AdminSettings() -> Element {
     let mut speedy_test_msg = use_signal(String::new);
     let mut speedy_test_busy = use_signal(|| false);
 
+    let mut boxnow_loaded = use_signal(|| false);
+    let mut f_boxnow_enabled = use_signal(|| false);
+    let mut f_boxnow_test_mode = use_signal(|| false);
+    let mut f_boxnow_client_id = use_signal(String::new);
+    let mut f_boxnow_client_secret = use_signal(String::new);
+    let mut f_boxnow_origin = use_signal(String::new);
+    let mut f_boxnow_destination = use_signal(String::new);
+    let mut f_boxnow_sender_name = use_signal(String::new);
+    let mut f_boxnow_sender_phone = use_signal(String::new);
+    let mut f_boxnow_sender_email = use_signal(String::new);
+    let mut f_boxnow_weight = use_signal(|| "1".to_string());
+    let mut boxnow_busy = use_signal(|| false);
+    let mut boxnow_error = use_signal(|| None::<String>);
+    let mut boxnow_saved = use_signal(|| false);
+    let mut boxnow_test_msg = use_signal(String::new);
+    let mut boxnow_test_busy = use_signal(|| false);
+
     let settings = use_server_future(move || {
         let token = crate::auth::sess_token();
         let _ = tick();
@@ -131,6 +150,12 @@ pub fn AdminSettings() -> Element {
         let token = crate::auth::sess_token();
         let _ = tick();
         async move { get_speedy_settings(token).await }
+    })?;
+
+    let boxnow = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { get_boxnow_settings(token).await }
     })?;
 
     // Зареждаме стойностите във формата веднъж при първи отговор.
@@ -230,6 +255,29 @@ pub fn AdminSettings() -> Element {
                 f_speedy_sender_address.set(f_address());
             }
             speedy_loaded.set(true);
+        }
+    }
+
+    if !boxnow_loaded() {
+        if let Some(Ok(s)) = &*boxnow.read() {
+            f_boxnow_enabled.set(s.enabled);
+            f_boxnow_test_mode.set(s.test_mode);
+            f_boxnow_client_id.set(s.client_id.clone());
+            f_boxnow_client_secret.set(s.client_secret.clone());
+            f_boxnow_origin.set(s.origin_location_id.clone());
+            f_boxnow_destination.set(s.destination_location_id.clone());
+            f_boxnow_sender_name.set(s.sender_name.clone());
+            f_boxnow_sender_phone.set(s.sender_phone.clone());
+            f_boxnow_sender_email.set(s.sender_email.clone());
+            f_boxnow_weight.set(if s.default_weight.trim().is_empty() {
+                "1".to_string()
+            } else {
+                s.default_weight.clone()
+            });
+            if f_boxnow_sender_name().trim().is_empty() {
+                f_boxnow_sender_name.set(f_name());
+            }
+            boxnow_loaded.set(true);
         }
     }
 
@@ -483,6 +531,16 @@ pub fn AdminSettings() -> Element {
                                 {i18n::t("admin.plugins.enable")}
                             }
                         }
+                        if p.id == "boxnow" {
+                            label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: f_boxnow_enabled(),
+                                    onchange: move |e| f_boxnow_enabled.set(e.checked()),
+                                }
+                                {i18n::t("admin.plugins.enable")}
+                            }
+                        }
 
                         if p.id == "econt" {
                             setting_field { label: i18n::t("admin.plugins.username"), value: f_econt_username }
@@ -535,6 +593,34 @@ pub fn AdminSettings() -> Element {
                             setting_field { label: i18n::t("admin.plugins.sender_address"), value: f_speedy_sender_address }
                             setting_field { label: i18n::t("admin.plugins.sender_office_id"), value: f_speedy_sender_office }
                             setting_field { label: i18n::t("admin.plugins.default_weight"), value: f_speedy_weight }
+                        }
+
+                        if p.id == "boxnow" {
+                            label { class: "checkbox", style: "display: flex; align-items: center; gap: 8px; margin-bottom: 14px;",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: f_boxnow_test_mode(),
+                                    onchange: move |e| f_boxnow_test_mode.set(e.checked()),
+                                }
+                                {i18n::t("admin.plugins.test_mode")}
+                            }
+                            setting_field { label: i18n::t("admin.plugins.client_id"), value: f_boxnow_client_id }
+                            div { class: "form-group",
+                                label { class: "label", {i18n::t("admin.plugins.client_secret")} }
+                                input {
+                                    r#type: "password",
+                                    class: "input",
+                                    value: "{f_boxnow_client_secret}",
+                                    oninput: move |e| f_boxnow_client_secret.set(e.value()),
+                                }
+                            }
+                            setting_field { label: i18n::t("admin.plugins.origin_location_id"), value: f_boxnow_origin }
+                            setting_field { label: i18n::t("admin.plugins.destination_location_id"), value: f_boxnow_destination }
+                            setting_field { label: i18n::t("admin.plugins.sender_name"), value: f_boxnow_sender_name }
+                            setting_field { label: i18n::t("admin.plugins.sender_phone"), value: f_boxnow_sender_phone }
+                            setting_field { label: i18n::t("admin.plugins.sender_email"), value: f_boxnow_sender_email }
+                            setting_field { label: i18n::t("admin.plugins.default_weight"), value: f_boxnow_weight }
+                            p { class: "muted", style: "font-size: 0.8rem; margin: 0 0 10px;", {i18n::t("admin.plugins.boxnow_locker_hint")} }
                         }
 
                         if p.id == "econt" {
@@ -669,6 +755,73 @@ pub fn AdminSettings() -> Element {
                                             match save_speedy_settings(token, s).await {
                                                 Ok(_) => { speedy_busy.set(false); speedy_saved.set(true); }
                                                 Err(e) => { speedy_busy.set(false); speedy_error.set(Some(tr(&e.to_string()))); }
+                                            }
+                                        });
+                                    },
+                                }
+                            }
+                        }
+
+                        if p.id == "boxnow" {
+                            if let Some(err) = boxnow_error().as_ref() {
+                                Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+                            }
+                            if !boxnow_test_msg().is_empty() {
+                                Alert { message: boxnow_test_msg(), alert_type: Some("info".to_string()) }
+                            }
+                            if boxnow_saved() {
+                                Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+                            }
+
+                            div { style: "display: flex; gap: 10px; flex-wrap: wrap;",
+                                Button {
+                                    text: if boxnow_test_busy() { i18n::t("common.loading") } else { i18n::t("admin.plugins.test") },
+                                    disabled: Some(boxnow_test_busy()),
+                                    variant: Some("secondary".to_string()),
+                                    onclick: move |_| {
+                                        let token = crate::auth::sess_token();
+                                        boxnow_test_busy.set(true);
+                                        boxnow_error.set(None);
+                                        boxnow_test_msg.set(String::new());
+                                        spawn(async move {
+                                            match boxnow_test(token).await {
+                                                Ok(info) => {
+                                                    boxnow_test_busy.set(false);
+                                                    boxnow_test_msg.set(format!("{} {}", i18n::t("admin.plugins.test_ok"), info));
+                                                }
+                                                Err(e) => {
+                                                    boxnow_test_busy.set(false);
+                                                    boxnow_error.set(Some(tr(&e.to_string())));
+                                                }
+                                            }
+                                        });
+                                    },
+                                }
+                                Button {
+                                    text: if boxnow_busy() { i18n::t("common.loading") } else { i18n::t("common.save") },
+                                    disabled: Some(boxnow_busy()),
+                                    onclick: move |_| {
+                                        let token = crate::auth::sess_token();
+                                        let s = BoxNowSettings {
+                                            enabled: f_boxnow_enabled(),
+                                            test_mode: f_boxnow_test_mode(),
+                                            client_id: f_boxnow_client_id().trim().to_string(),
+                                            client_secret: f_boxnow_client_secret().trim().to_string(),
+                                            origin_location_id: f_boxnow_origin().trim().to_string(),
+                                            destination_location_id: f_boxnow_destination().trim().to_string(),
+                                            sender_name: f_boxnow_sender_name().trim().to_string(),
+                                            sender_phone: f_boxnow_sender_phone().trim().to_string(),
+                                            sender_email: f_boxnow_sender_email().trim().to_string(),
+                                            default_weight: f_boxnow_weight().trim().to_string(),
+                                        };
+                                        boxnow_busy.set(true);
+                                        boxnow_error.set(None);
+                                        boxnow_saved.set(false);
+                                        boxnow_test_msg.set(String::new());
+                                        spawn(async move {
+                                            match save_boxnow_settings(token, s).await {
+                                                Ok(_) => { boxnow_busy.set(false); boxnow_saved.set(true); }
+                                                Err(e) => { boxnow_busy.set(false); boxnow_error.set(Some(tr(&e.to_string()))); }
                                             }
                                         });
                                     },

@@ -20,6 +20,11 @@ pub fn Checkout() -> Element {
     let mut street = use_signal(String::new);
     let mut city = use_signal(String::new);
     let mut country = use_signal(String::new);
+    // Данни за фактура (юридическо лице)
+    let mut buyer_legal = use_signal(|| false);
+    let mut company = use_signal(String::new);
+    let mut eik = use_signal(String::new);
+    let mut vat_number = use_signal(String::new);
     let mut coupon_input = use_signal(String::new);
     let mut preview = use_signal(|| None::<CouponPreview>);
     let mut coupon_error = use_signal(|| None::<String>);
@@ -65,6 +70,32 @@ pub fn Checkout() -> Element {
                         FieldLine { label: i18n::t("checkout.street"), value: street }
                         FieldLine { label: i18n::t("checkout.city"), value: city }
                         FieldLine { label: i18n::t("checkout.country"), value: country }
+                    }
+
+                    div { style: "margin-top: 18px; border-top: 1px solid var(--border); padding-top: 16px;",
+                        label { class: "label", {i18n::t("checkout.invoice_data")} }
+                        div { style: "display: flex; gap: 10px; margin-bottom: 12px;",
+                            button {
+                                class: if !buyer_legal() { "btn btn-secondary btn-sm" } else { "btn btn-ghost btn-sm" },
+                                onclick: move |_| buyer_legal.set(false),
+                                {i18n::t("checkout.individual")}
+                            }
+                            button {
+                                class: if buyer_legal() { "btn btn-secondary btn-sm" } else { "btn btn-ghost btn-sm" },
+                                onclick: move |_| buyer_legal.set(true),
+                                {i18n::t("checkout.legal")}
+                            }
+                        }
+                        if buyer_legal() {
+                            div { class: "form-grid",
+                                FieldLine { label: i18n::t("checkout.company_name"), value: company }
+                                FieldLine { label: i18n::t("checkout.eik"), value: eik }
+                                FieldLine { label: i18n::t("checkout.vat_number"), value: vat_number }
+                            }
+                            p { class: "hint", {i18n::t("checkout.vat_hint")} }
+                        } else {
+                            p { class: "hint", {i18n::t("checkout.individual_note")} }
+                        }
                     }
                 }
 
@@ -145,6 +176,27 @@ pub fn Checkout() -> Element {
                             city: c.trim().to_string(),
                             country: co.trim().to_string(),
                         };
+                        let buyer = if buyer_legal() {
+                            if company().trim().is_empty() || eik().trim().is_empty() {
+                                form_error.set(Some(i18n::t("err.company_required").to_string()));
+                                return;
+                            }
+                            Some(crate::models::BuyerInfo {
+                                buyer_type: crate::models::BUYER_LEGAL.to_string(),
+                                company_name: Some(company().trim().to_string()),
+                                eik: Some(eik().trim().to_string()),
+                                vat_number: if vat_number().trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(vat_number().trim().to_string())
+                                },
+                            })
+                        } else {
+                            Some(crate::models::BuyerInfo {
+                                buyer_type: crate::models::BUYER_INDIVIDUAL.to_string(),
+                                ..Default::default()
+                            })
+                        };
                         let lines: Vec<OrderLineReq> = cart_items()
                             .into_iter()
                             .map(|i| OrderLineReq { product_id: i.product_id, quantity: i.quantity })
@@ -155,7 +207,7 @@ pub fn Checkout() -> Element {
                         conflict.set(false);
                         form_error.set(None);
                         spawn(async move {
-                            match place_order(token, lines, code, Some(addr)).await {
+                            match place_order(token, lines, code, Some(addr), buyer).await {
                                 Ok(order) => {
                                     placing.set(false);
                                     cart::clear_cart();

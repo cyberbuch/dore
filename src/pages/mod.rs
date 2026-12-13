@@ -5,6 +5,8 @@ pub mod catalog_api;
 pub mod cart_page;
 pub mod checkout;
 pub mod home;
+pub mod invoice_api;
+pub mod invoice_preview;
 pub mod login;
 pub mod not_found;
 pub mod order_api;

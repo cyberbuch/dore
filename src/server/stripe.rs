@@ -238,7 +238,7 @@ async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result
     let reservations = active_reservations(order_id).await?;
     let mut statements: Vec<String> = vec![
         format!(
-            "UPDATE orders SET status = '{}' WHERE id = type::thing({}) AND status = '{}'",
+            "UPDATE orders SET status = '{}', paid_at = time::now() WHERE id = type::thing({}) AND status = '{}'",
             ORDER_STATUS_PAID,
             sq(order_id),
             ORDER_STATUS_PENDING_PAYMENT
@@ -269,6 +269,14 @@ async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result
     }
 
     transaction_multi(statements).await?;
+
+    // Юридическо лице с платена поръчка дължи фактура — издаваме я
+    // автоматично при плащането.
+    match crate::pages::invoice_api::issue_invoice_for_order(order_id).await {
+        Ok(Some(inv)) => tracing::info!("invoice {} issued for order {}", inv.number, order_id),
+        Ok(None) => {}
+        Err(e) => tracing::warn!("auto invoice failed for {}: {}", order_id, e),
+    }
     Ok(())
 }
 

@@ -14,6 +14,7 @@ pub fn AdminNav() -> Element {
             AdminLink { to: "/admin/categories", label: i18n::t("admin.nav.categories"), current: current.clone() }
             AdminLink { to: "/admin/coupons", label: i18n::t("admin.nav.coupons"), current: current.clone() }
             AdminLink { to: "/admin/orders", label: i18n::t("admin.nav.orders"), current: current.clone() }
+            AdminLink { to: "/admin/settings", label: i18n::t("admin.nav.settings"), current: current.clone() }
         }
     }
 }

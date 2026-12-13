@@ -443,9 +443,15 @@ pub async fn set_order_status(
         return Err(ServerFnError::new("err.invalid_status"));
     }
 
+    let paid_extra = if status == "paid" {
+        ", paid_at = IF paid_at = NONE THEN time::now() ELSE paid_at END"
+    } else {
+        ""
+    };
     query(&format!(
-        "UPDATE orders SET status = {} WHERE id = type::thing({})",
+        "UPDATE orders SET status = {}{} WHERE id = type::thing({})",
         sq(&status),
+        paid_extra,
         sq(&id)
     ))
     .await

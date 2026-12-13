@@ -8,6 +8,7 @@ mod models;
 mod pages;
 mod server;
 mod theme;
+mod validate;
 
 #[cfg(feature = "server")]
 mod db;
@@ -22,7 +23,9 @@ use pages::admin::categories::AdminCategories;
 use pages::admin::coupons::AdminCoupons;
 use pages::admin::orders::AdminOrders;
 use pages::admin::products::AdminProducts;
+use pages::admin::settings::AdminSettings;
 use pages::home::Home;
+use pages::invoice_preview::InvoicePreview;
 use pages::login::{Login, Register};
 use pages::not_found::NotFound;
 use pages::order_detail::OrderDetail;
@@ -51,6 +54,8 @@ pub enum Route {
     Orders {},
     #[route("/orders/:id")]
     OrderDetail { id: String },
+    #[route("/orders/:id/invoice")]
+    InvoicePreview { id: String },
     #[route("/profile")]
     Profile {},
     #[route("/admin/products")]
@@ -61,6 +66,8 @@ pub enum Route {
     AdminCoupons {},
     #[route("/admin/orders")]
     AdminOrders {},
+    #[route("/admin/settings")]
+    AdminSettings {},
     #[end_layout]
     #[route("/login")]
     Login {},

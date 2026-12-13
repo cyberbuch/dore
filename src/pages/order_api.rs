@@ -138,9 +138,20 @@ pub fn order_from_value(v: &Value) -> Option<Order> {
                 serde_json::from_value(x.clone()).ok()
             }
         }),
+        buyer: v.get("buyer").and_then(|x| {
+            if x.is_null() {
+                None
+            } else {
+                serde_json::from_value(x.clone()).ok()
+            }
+        }),
         lines: Vec::new(),
         created_at: v
             .get("created_at")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        paid_at: v
+            .get("paid_at")
             .and_then(|x| x.as_str())
             .map(|s| s.to_string()),
     })
@@ -223,11 +234,31 @@ pub async fn place_order(
     lines: Vec<OrderLineReq>,
     coupon_code: Option<String>,
     address: Option<AddressSnapshot>,
+    buyer: Option<crate::models::BuyerInfo>,
 ) -> Result<Order, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::{sq, sq_opt};
 
     let user = crate::server::guard::require_user(&token).await?;
+
+    // Данни за фактура: юридическо лице изисква фирма + валиден ЕИК;
+    // данъчен номер — само ако е попълнен (и е валиден формат).
+    if let Some(b) = &buyer {
+        if b.is_legal() {
+            let company_ok = b
+                .company_name
+                .as_deref()
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+            if !company_ok {
+                return Err(ServerFnError::new("err.company_required"));
+            }
+            crate::validate::validate_eik(b.eik.as_deref().unwrap_or(""))
+                .map_err(ServerFnError::new)?;
+            crate::validate::validate_vat_number(b.vat_number.as_deref().unwrap_or(""))
+                .map_err(ServerFnError::new)?;
+        }
+    }
 
     if lines.is_empty() {
         return Err(ServerFnError::new("err.cart_empty"));
@@ -331,13 +362,18 @@ pub async fn place_order(
         None => "NONE".to_string(),
     };
 
+    let buyer_sql = match &buyer {
+        Some(b) => serde_json::to_string(b).unwrap_or_else(|_| "NONE".to_string()),
+        None => "NONE".to_string(),
+    };
+
     let mut script = format!(
         "LET $uid = {};\n\
          LET $lines = {};\n\
          LET $order = type::thing('{}');\n\
          CREATE {} SET code = {}, user_id = type::thing($uid), status = '{}', \
          total_cents = {}, discount_cents = {}, shipping_cents = {}, final_cents = {}, \
-         coupon_code = {}, address = {}, created_at = time::now();\n\
+         coupon_code = {}, address = {}, buyer = {}, created_at = time::now();\n\
          FOR $line IN $lines {{\n\
              LET $pid = $line.id;\n\
              LET $qty = $line.qty;\n\
@@ -363,6 +399,7 @@ pub async fn place_order(
         final_cents,
         sq_opt(&coupon_code),
         address_sql,
+        buyer_sql,
         RESERVATION_TTL_SECS,
     );
 

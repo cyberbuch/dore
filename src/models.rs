@@ -76,6 +76,8 @@ pub struct Product {
     pub category_id: Option<String>,
     pub avg_rating: f64,
     pub review_count: i64,
+    /// ДДС ставка в проценти (по подразбиране 20).
+    pub vat_rate: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<Category>,
 }
@@ -154,6 +156,7 @@ impl Product {
                 .map(|x| x.to_string()),
             avg_rating: v.get("avg_rating").and_then(|x| x.as_f64()).unwrap_or(0.0),
             review_count: v.get("review_count").and_then(|x| x.as_i64()).unwrap_or(0),
+            vat_rate: v.get("vat_rate").and_then(|x| x.as_f64()).unwrap_or(20.0),
             category,
         })
     }
@@ -239,8 +242,12 @@ pub struct Order {
     pub final_cents: i64,
     pub coupon_code: Option<String>,
     pub address: Option<AddressSnapshot>,
+    /// Данни за фактура (само за юридически лица).
+    pub buyer: Option<BuyerInfo>,
     pub lines: Vec<OrderLine>,
     pub created_at: Option<String>,
+    /// Момент на плащане — източник за датата на данъчното събитие.
+    pub paid_at: Option<String>,
 }
 
 // ---------- Плащания ----------
@@ -312,6 +319,77 @@ pub struct WishlistItem {
 pub struct OrdersList {
     pub items: Vec<Order>,
     pub pagination: Pagination,
+}
+
+// ---------- Фактури (Б2Б) ----------
+
+pub const BUYER_INDIVIDUAL: &str = "individual";
+pub const BUYER_LEGAL: &str = "legal";
+
+/// Данни на купувача за фактура (добавят се в checkout само за ЮЛ).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct BuyerInfo {
+    /// individual | legal
+    pub buyer_type: String,
+    pub company_name: Option<String>,
+    pub eik: Option<String>,
+    /// Само ако лицето е регистрирано по ДДС.
+    pub vat_number: Option<String>,
+}
+
+impl BuyerInfo {
+    pub fn is_legal(&self) -> bool {
+        self.buyer_type == BUYER_LEGAL
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct InvoiceLine {
+    pub name: String,
+    pub quantity: i64,
+    /// Единична нетна цена в стотинки (след разбивка на ДДС).
+    pub unit_net_cents: i64,
+    pub vat_rate: f64,
+    pub net_cents: i64,
+    pub vat_cents: i64,
+    pub gross_cents: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Invoice {
+    pub id: String,
+    pub order_id: String,
+    /// Пореден номер на документа (например 2026000001).
+    pub number: String,
+    /// Дата на издаване.
+    pub date: String,
+    /// Дата на данъчното събитие (VAT дата) — задължителен реквизит.
+    pub vat_date: String,
+    // Продавач (снимка от настройките)
+    pub seller_name: String,
+    pub seller_eik: String,
+    pub seller_vat: String,
+    pub seller_address: String,
+    // Купувач (снимка от поръчката)
+    pub buyer_type: String,
+    pub buyer_name: String,
+    pub buyer_company: String,
+    pub buyer_eik: String,
+    pub buyer_vat: String,
+    pub buyer_address: String,
+    pub lines: Vec<InvoiceLine>,
+    pub total_net_cents: i64,
+    pub total_vat_cents: i64,
+    pub total_gross_cents: i64,
+}
+
+/// Разбива брутна сума в стотинки на нетно + ДДС за ставка в проценти.
+pub fn vat_split(gross_cents: i64, rate: f64) -> (i64, i64) {
+    let net = ((gross_cents as f64) / (1.0 + rate / 100.0)).round() as i64;
+    (net, gross_cents - net)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

@@ -342,6 +342,80 @@ translations! {
     "admin.orders.change_status" => { bg: "Смяна на статус", en: "Change status" },
     "err.invalid_status" => { bg: "Невалиден статус на поръчка.", en: "Invalid order status." },
 
+    // Данни за фактура / фактури
+    "checkout.invoice_data" => { bg: "Данни за фактура", en: "Invoice details" },
+    "checkout.individual" => { bg: "Физическо лице", en: "Individual" },
+    "checkout.legal" => { bg: "Юридическо лице", en: "Legal entity" },
+    "checkout.company_name" => { bg: "Име на фирмата", en: "Company name" },
+    "checkout.eik" => { bg: "ЕИК", en: "Company ID (EIK)" },
+    "checkout.vat_number" => { bg: "Данъчен номер (ДДС)", en: "VAT number" },
+    "checkout.vat_hint" => {
+        bg: "Данъчният номер се попълва само ако сте регистриран по ДДС.",
+        en: "Fill in the VAT number only if you are VAT-registered."
+    },
+    "checkout.individual_note" => {
+        bg: "Физическите лица получават само поръчка — фактура се издава на юридически лица.",
+        en: "Individuals get an order only — invoices are issued to legal entities."
+    },
+    "err.company_required" => {
+        bg: "Моля, попълнете име на фирма и ЕИК.",
+        en: "Please fill in the company name and EIK."
+    },
+    "err.eik_required" => { bg: "ЕИК е задължителен.", en: "EIK is required." },
+    "err.eik_invalid" => { bg: "ЕИК трябва да е 9 или 13 цифри.", en: "EIK must be 9 or 13 digits." },
+    "err.eik_checksum" => {
+        bg: "Невалиден ЕИК — грешна контролна цифра.",
+        en: "Invalid EIK — checksum mismatch."
+    },
+    "err.vat_invalid" => {
+        bg: "Невалиден данъчен номер (напр. BG123456789).",
+        en: "Invalid VAT number (e.g. BG123456789)."
+    },
+    "err.invoice_not_yet" => {
+        bg: "Фактура се издава след плащане на поръчката.",
+        en: "The invoice is issued after the order is paid."
+    },
+    "err.invoice_individual" => {
+        bg: "Фактура се издава само на юридически лица.",
+        en: "Invoices are issued to legal entities only."
+    },
+    "invoice.title" => { bg: "Фактура", en: "Invoice" },
+    "invoice.number" => { bg: "Номер", en: "Number" },
+    "invoice.vat_date" => {
+        bg: "Дата на данъчното събитие (VAT дата)",
+        en: "Tax event date (VAT date)"
+    },
+    "invoice.doc_title" => { bg: "ФАКТУРА", en: "INVOICE" },
+    "invoice.buyer" => { bg: "Получател", en: "Bill to" },
+    "invoice.unit_net" => { bg: "Ед. цена (без ДДС)", en: "Unit (net)" },
+    "invoice.vat_rate" => { bg: "ДДС %", en: "VAT %" },
+    "invoice.net" => { bg: "Сума без ДДС", en: "Net" },
+    "invoice.vat" => { bg: "ДДС", en: "VAT" },
+    "invoice.gross" => { bg: "Сума с ДДС", en: "Gross" },
+    "invoice.open" => { bg: "Отвори фактурата", en: "Open invoice" },
+    "invoice.issue" => { bg: "Издай фактура", en: "Issue invoice" },
+    "invoice.not_found" => { bg: "Фактурата не е намерена.", en: "Invoice not found." },
+    "invoice.print" => { bg: "Печат", en: "Print" },
+    "invoice.back_order" => { bg: "Към поръчката", en: "Back to order" },
+    "invoice.none" => { bg: "Няма издадена фактура.", en: "No invoice issued." },
+    "orders.buyer" => { bg: "Данни на купувача", en: "Buyer details" },
+
+    // Настройки на магазина (админ)
+    "admin.nav.settings" => { bg: "Настройки", en: "Settings" },
+    "admin.settings.title" => { bg: "Настройки на магазина", en: "Shop settings" },
+    "admin.settings.hint" => {
+        bg: "Данните на продавача се ползват във фактурите и НАП файловете.",
+        en: "The seller details are used on invoices and NAP files."
+    },
+    "admin.settings.name" => { bg: "Име на фирмата (продавач)", en: "Company name (seller)" },
+    "admin.settings.address" => { bg: "Адрес на фирмата", en: "Company address" },
+    "admin.settings.eshop_n" => { bg: "Уникален № на е-магазина (НАП)", en: "E-shop number (NAP)" },
+    "admin.settings.domain" => { bg: "Домейн на магазина", en: "E-shop domain" },
+    "admin.settings.eshop_type" => { bg: "Вид на магазина", en: "E-shop type" },
+    "admin.settings.own_domain" => { bg: "Собствен домейн", en: "Own domain" },
+    "admin.settings.platform" => { bg: "Онлайн платформа", en: "Online platform" },
+    "admin.settings.saved" => { bg: "Настройките са запазени.", en: "Settings saved." },
+
     // Рецензии
     "reviews.title" => { bg: "Рецензии", en: "Reviews" },
     "reviews.empty" => { bg: "Все още няма рецензии.", en: "No reviews yet." },

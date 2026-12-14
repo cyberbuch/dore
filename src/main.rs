@@ -135,6 +135,14 @@ fn App() -> Element {
                 }
             });
 
+            // PWA: регистрира service worker-а (офлайн обвивка).
+            if let Some(window) = web_sys::window() {
+                let _ = window
+                    .navigator()
+                    .service_worker()
+                    .register("/sw.js");
+            }
+
             if let Some(window) = web_sys::window() {
                 if let Ok(Some(storage)) = window.local_storage() {
                     if let Ok(Some(token)) = storage.get_item("doshop_token") {
@@ -195,12 +203,41 @@ fn App() -> Element {
 
     rsx! {
         document::Stylesheet { href: asset!("/assets/main.css") }
+        document::Link { rel: "manifest", href: "/assets/manifest.webmanifest" }
+        document::Meta { name: "theme-color", content: "#4f46e5" }
         Router::<Route> {}
     }
 }
 
 #[cfg(feature = "server")]
 static SERVER_INIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// PWA файлове (manifest, service worker, икони) — вградени в бинарника,
+/// за да не разчитаме на asset pipeline-а за тях.
+#[cfg(feature = "server")]
+async fn pwa_file(file: &str) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let (ct, body): (&'static str, axum::body::Body) = match file {
+        "sw.js" => (
+            "application/javascript; charset=utf-8",
+            axum::body::Body::from(include_str!("../assets/sw.js")),
+        ),
+        "manifest.webmanifest" => (
+            "application/manifest+json; charset=utf-8",
+            axum::body::Body::from(include_str!("../assets/manifest.webmanifest")),
+        ),
+        "icon-192.png" => (
+            "image/png",
+            axum::body::Body::from(include_bytes!("../assets/icon-192.png").to_vec()),
+        ),
+        "icon-512.png" => (
+            "image/png",
+            axum::body::Body::from(include_bytes!("../assets/icon-512.png").to_vec()),
+        ),
+        _ => return axum::http::StatusCode::NOT_FOUND.into_response(),
+    };
+    ([(axum::http::header::CONTENT_TYPE, ct)], body).into_response()
+}
 
 /// Иницциализация на базата и фоновите задачи — веднъж за живот на
 /// процеса (хот-релоадът на dx извиква сервирането повторно).
@@ -326,6 +363,20 @@ fn main() {
                 )
                 .route("/robots.txt", axum::routing::get(crate::server::robots_txt))
                 .route("/sitemap.xml", axum::routing::get(crate::server::sitemap_xml))
+                // PWA — вградени в бинарника файлове (sw.js в корена за scope '/').
+                .route("/sw.js", axum::routing::get(|| pwa_file("sw.js")))
+                .route(
+                    "/assets/manifest.webmanifest",
+                    axum::routing::get(|| pwa_file("manifest.webmanifest")),
+                )
+                .route(
+                    "/assets/icon-192.png",
+                    axum::routing::get(|| pwa_file("icon-192.png")),
+                )
+                .route(
+                    "/assets/icon-512.png",
+                    axum::routing::get(|| pwa_file("icon-512.png")),
+                )
                 // Публичен REST API с API ключове (ROADMAP 2.2) — за ERP/склад.
                 .route("/api/v1/products", axum::routing::get(crate::server::rest::products))
                 .route("/api/v1/orders", axum::routing::get(crate::server::rest::orders))

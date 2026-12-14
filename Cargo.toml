@@ -26,7 +26,7 @@ genpdf = { version = "0.2", optional = true }
 surrealdb = { version = "4.1", default-features = false, features = ["protocol-http"], optional = true }
 sha1 = { version = "0.10", optional = true }
 qrcode = { version = "0.14", default-features = false, features = ["svg"], optional = true }
-web-sys = { version = "0.3", features = ["Storage", "Window", "Document", "Element", "HtmlElement", "Blob", "Url", "HtmlAnchorElement", "Navigator", "Location", "MediaQueryList", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement", "HtmlImageElement", "HtmlCanvasElement", "CanvasRenderingContext2d", "HtmlFormElement", "History"], optional = true }
+web-sys = { version = "0.3", features = ["Storage", "Window", "Document", "Element", "HtmlElement", "Blob", "Url", "HtmlAnchorElement", "Navigator", "Location", "MediaQueryList", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement", "HtmlImageElement", "ServiceWorkerContainer", "HtmlCanvasElement", "CanvasRenderingContext2d", "HtmlFormElement", "History"], optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
 js-sys = { version = "0.3", optional = true }

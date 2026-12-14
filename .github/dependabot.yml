@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: monthly
+    # Версионните PR-и се управляват ръчно (ритъмът е по ROADMAP),
+    # така че държим само security updates.
+    open-pull-requests-limit: 0
+    ignore:
+      # RUSTSEC-2026-0187 — stack overflow при парсене на дълбоко вложени PDF
+      # обекти. genpdf 0.2.0 заключава printpdf 0.3.4 → lopdf 0.26, а патчът е
+      # чак в lopdf 0.42+. DoShop само генерира PDF-ове (фактури, товарителници,
+      # етикети) и никога не парси външни файлове — уязвимият път е
+      # недостижим. Миграцията към printpdf 0.13 се прави отделно, ако се
+      # наложи (преработка на фискалния модул).
+      - dependency-name: "lopdf"
+        versions: ["< 0.42.0"]

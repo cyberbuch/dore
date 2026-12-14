@@ -206,8 +206,8 @@ pub async fn change_password(
     let new_hash = bcrypt::hash(&new_password, 12)
         .map_err(|_| ServerFnError::new("err.generic"))?;
     query(&format!(
-        "UPDATE user SET password_hash = '{}', must_change_password = false WHERE id = type::record({})",
-        new_hash.replace('\\', "\\\\").replace('\'', "\\'"),
+        "UPDATE user SET password_hash = {}, must_change_password = false WHERE id = type::record({})",
+        crate::db_helpers::sq(&new_hash),
         sq(&uid)
     ))
     .await

@@ -54,8 +54,8 @@ pub async fn register_user(
                 .map_err(|_| ServerFnError::new("err.generic"))?;
             let uid = existing_user.id.clone().unwrap_or_default();
             query(&format!(
-                "UPDATE user SET password_hash = '{}', role = {}, name = {}, is_active = true WHERE id = type::record({})",
-                hash.replace('\\', "\\\\").replace('\'', "\\'"),
+                "UPDATE user SET password_hash = {}, role = {}, name = {}, is_active = true WHERE id = type::record({})",
+                crate::db_helpers::sq(&hash),
                 sq(crate::models::ROLE_USER),
                 sq_opt(&name),
                 sq(&uid)
@@ -87,10 +87,10 @@ pub async fn register_user(
         .map_err(|_| ServerFnError::new("err.generic"))?;
 
     let sql = format!(
-        "CREATE user SET email = {}, name = {}, password_hash = '{}', role = {}, is_active = true",
+        "CREATE user SET email = {}, name = {}, password_hash = {}, role = {}, is_active = true",
         sq(&email),
         sq_opt(&name),
-        hash.replace('\\', "\\\\").replace('\'', "\\'"),
+        crate::db_helpers::sq(&hash),
         sq(ROLE_USER)
     );
     let rows = query(&sql).await.map_err(ServerFnError::new)?;

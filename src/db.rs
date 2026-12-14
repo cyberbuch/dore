@@ -43,41 +43,81 @@ fn endpoint() -> String {
         .to_string()
 }
 
-async fn client() -> Result<&'static Surreal<HttpClient>> {
+async fn client() -> std::result::Result<&'static Surreal<HttpClient>, AttemptError> {
+    if let Some(c) = CLIENT.get() {
+        return Ok(c);
+    }
+    // Сериализираме първоначалното свързване — иначе две паралелни заявки
+    // при старта биха създали два клиента и единият би се изгубил.
+    static INIT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = INIT.lock().await;
     if let Some(c) = CLIENT.get() {
         return Ok(c);
     }
     let c = Surreal::new::<Http>(endpoint())
         .await
-        .map_err(|e| AppError::Database(format!("connect: {}", e)))?;
+        .map_err(|e| sdk_error(Some("connect"), e))?;
     c.signin(Root {
         username: CONFIG.user.clone(),
         password: CONFIG.pass.clone(),
     })
     .await
-    .map_err(|e| AppError::Database(format!("signin: {}", e)))?;
+    .map_err(|e| sdk_error(Some("signin"), e))?;
     c.use_ns(&CONFIG.ns)
         .use_db(&CONFIG.db)
         .await
-        .map_err(|e| AppError::Database(format!("use ns/db: {}", e)))?;
+        .map_err(|e| sdk_error(Some("use ns/db"), e))?;
     let _ = CLIENT.set(c);
     Ok(CLIENT.get().expect("client initialised"))
 }
 
-/// Изпълнява SQL и връща по един резултатен набор на всеки statement.
-/// Повтаря при транспентни грешки (до 3 опита), както стария HTTP клиент.
-#[instrument(skip(sql), fields(query_len = sql.len()))]
-pub async fn query_multi(sql: &str) -> Result<Vec<Vec<Value>>> {
+/// Грешка от един опит за заявка — заедно с преценка дали има смисъл да се
+/// повтори (транспортни проблеми), или е грешка в самата заявка/схемата.
+struct AttemptError {
+    error: AppError,
+    transient: bool,
+}
+
+fn sdk_error(context: Option<&str>, e: surrealdb::Error) -> AttemptError {
+    let transient = is_transient_sdk(&e);
+    let message = match context {
+        Some(ctx) => format!("{}: {}", ctx, e),
+        None => e.to_string(),
+    };
+    AttemptError {
+        error: AppError::Database(message),
+        transient,
+    }
+}
+
+/// Транспентни грешки (мрежа/сървър) — само те се повтарят.
+/// Класифицираме по типа на SDK грешката, а не по произволен подниз
+/// (стар код маркираше всичко с „http“ в текста за транспентно).
+fn is_transient_sdk(e: &surrealdb::Error) -> bool {
+    if e.is_connection() {
+        return true;
+    }
+    let msg = e.message().to_lowercase();
+    msg.contains("timed out")
+        || msg.contains("timeout")
+        || msg.contains("broken pipe")
+        || msg.contains("connection reset")
+        || msg.contains("connection refused")
+        || msg.contains("service unavailable")
+        || msg.contains("temporarily unavailable")
+}
+
+async fn run_query(sql: &str, retry: bool) -> Result<Vec<Vec<Value>>> {
     debug!("Executing query");
-    let max_retries = 3u32;
+    let max_retries = if retry { 3u32 } else { 0 };
     for attempt in 0..=max_retries {
         match try_query_multi(sql).await {
             Ok(r) => return Ok(r),
-            Err(e) if attempt < max_retries && is_transient(&e) => {
+            Err(e) if attempt < max_retries && e.transient => {
                 warn!(
                     attempt = attempt + 1,
                     max_retries = max_retries,
-                    error = %e,
+                    error = %e.error,
                     "Transient database error, retrying..."
                 );
                 tokio::time::sleep(std::time::Duration::from_millis(
@@ -85,19 +125,26 @@ pub async fn query_multi(sql: &str) -> Result<Vec<Vec<Value>>> {
                 ))
                 .await;
             }
-            Err(e) => return Err(e),
+            Err(e) => return Err(e.error),
         }
     }
     Err(AppError::Database("Max retries exceeded".to_string()))
 }
 
-async fn try_query_multi(sql: &str) -> Result<Vec<Vec<Value>>> {
+/// Изпълнява SQL и връща по един резултатен набор на всеки statement.
+/// Повтаря при транспортни грешки (до 3 опита).
+#[instrument(skip(sql), fields(query_len = sql.len()))]
+pub async fn query_multi(sql: &str) -> Result<Vec<Vec<Value>>> {
+    run_query(sql, true).await
+}
+
+async fn try_query_multi(sql: &str) -> std::result::Result<Vec<Vec<Value>>, AttemptError> {
     let c = client().await?;
-    let mut resp = c.query(sql).await.map_err(map_err)?;
+    let mut resp = c.query(sql).await.map_err(|e| sdk_error(None, e))?;
     let count = resp.num_statements();
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let v: surrealdb::types::Value = resp.take(i).map_err(map_err)?;
+        let v: surrealdb::types::Value = resp.take(i).map_err(|e| sdk_error(None, e))?;
         match v.into_json_value() {
             Value::Array(arr) => out.push(arr),
             other => out.push(vec![other]),
@@ -107,29 +154,17 @@ async fn try_query_multi(sql: &str) -> Result<Vec<Vec<Value>>> {
     Ok(out)
 }
 
-/// Изпълнява SQL и връща резултата на първия statement.
-pub async fn query(sql: &str) -> Result<Vec<Value>> {
-    let mut all = query_multi(sql).await?;
-    Ok(if all.is_empty() {
+fn first_result(mut all: Vec<Vec<Value>>) -> Vec<Value> {
+    if all.is_empty() {
         Vec::new()
     } else {
         all.remove(0)
-    })
+    }
 }
 
-fn map_err(e: surrealdb::Error) -> AppError {
-    AppError::Database(e.to_string())
-}
-
-/// Транспентни грешки — мрежови/сървърни; повтаряме.
-fn is_transient(e: &AppError) -> bool {
-    let s = e.to_string().to_lowercase();
-    s.contains("timed out")
-        || s.contains("connection")
-        || s.contains("transport")
-        || s.contains("http")
-        || s.contains("broken pipe")
-        || s.contains("service unavailable")
+/// Изпълнява SQL и връща резултата на първия statement.
+pub async fn query(sql: &str) -> Result<Vec<Value>> {
+    Ok(first_result(query_multi(sql).await?))
 }
 
 fn wrap_transaction(statements: Vec<String>) -> String {
@@ -145,34 +180,55 @@ fn wrap_transaction(statements: Vec<String>) -> String {
     sql
 }
 
+/// Изпълнява statements в транзакция и връща резултата на последния
+/// statement преди COMMIT (за `[BEGIN, a, b, COMMIT]` → резултата на `b`).
 pub async fn transaction(statements: Vec<String>) -> Result<Vec<Value>> {
-    query(&wrap_transaction(statements)).await
+    let mut all = transaction_multi(statements).await?;
+    Ok(if all.len() > 2 {
+        all.remove(all.len() - 2)
+    } else {
+        Vec::new()
+    })
 }
 
 /// Run statements in a transaction; returns one result set per statement.
 /// Index 0 is BEGIN, the last index is COMMIT — statement results start at 1.
+/// Не се повтаря: ако отговорът се загуби след като сървърът вече е изпълнил
+/// транзакцията, повторното ѝ изпращане би я приложило два пъти (двойно
+/// намалена наличност, дублирани поръчки).
 pub async fn transaction_multi(statements: Vec<String>) -> Result<Vec<Vec<Value>>> {
-    query_multi(&wrap_transaction(statements)).await
+    run_query(&wrap_transaction(statements), false).await
 }
 
 pub async fn fetch_all<T: serde::de::DeserializeOwned>(sql: &str) -> Result<Vec<T>> {
     let results = query(sql).await?;
-    Ok(results
-        .into_iter()
-        .filter_map(|v| serde_json::from_value(v).ok())
-        .collect())
+    let mut out = Vec::with_capacity(results.len());
+    for v in results {
+        match serde_json::from_value(v) {
+            Ok(row) => out.push(row),
+            Err(e) => {
+                error!(error = %e, "fetch_all: ред не се десериализира");
+                return Err(AppError::Database(format!("fetch_all decode: {}", e)));
+            }
+        }
+    }
+    Ok(out)
 }
 
 pub async fn fetch_one<T: serde::de::DeserializeOwned>(sql: &str) -> Result<Option<T>> {
-    let results = query(sql).await?;
-    Ok(results
-        .into_iter()
-        .next()
-        .and_then(|v| serde_json::from_value(v).ok()))
+    let Some(v) = query(sql).await?.into_iter().next() else {
+        return Ok(None);
+    };
+    serde_json::from_value(v)
+        .map(Some)
+        .map_err(|e| {
+            error!(error = %e, "fetch_one: ред не се десериализира");
+            AppError::Database(format!("fetch_one decode: {}", e))
+        })
 }
 
 pub async fn init() -> Result<()> {
-    let _ = client().await?;
+    client().await.map_err(|e| e.error)?;
     info!(
         url = %CONFIG.url,
         ns = %CONFIG.ns,
@@ -261,7 +317,10 @@ async fn run_migrations() -> Result<()> {
                 .and_then(|s| s.to_str())
                 .unwrap_or_default();
 
-            let check_sql = format!("SELECT * FROM migration WHERE name = '{}'", filename);
+            let check_sql = format!(
+                "SELECT * FROM migration WHERE name = {}",
+                crate::db_helpers::sq(filename)
+            );
             let existing = query(&check_sql).await?;
 
             if existing.is_empty() {
@@ -270,9 +329,22 @@ async fn run_migrations() -> Result<()> {
                     AppError::Database(format!("Failed to read migration file {}: {}", filename, e))
                 })?;
 
-                query(&sql).await?;
+                // Цялата миграция е в една транзакция — при грешка по средата
+                // схемата се връща назад, вместо да остане наполовина приложена.
+                let mut body = sql.trim_end().to_string();
+                if !body.ends_with(';') {
+                    body.push(';');
+                }
+                run_query(
+                    &format!("BEGIN TRANSACTION;\n{}\nCOMMIT TRANSACTION;", body),
+                    false,
+                )
+                .await?;
 
-                let record_sql = format!("CREATE migration SET name = '{}'", filename);
+                let record_sql = format!(
+                    "CREATE migration SET name = {}",
+                    crate::db_helpers::sq(filename)
+                );
                 query(&record_sql).await?;
 
                 info!(file = %filename, "Migration applied successfully");
@@ -308,9 +380,9 @@ async fn seed_admin() -> Result<()> {
         let hash = bcrypt::hash(&password, 12)
             .map_err(|e| AppError::Auth(format!("Failed to hash seed password: {}", e)))?;
         query(&format!(
-            "CREATE user SET email = {}, name = 'Администратор', password_hash = '{}', role = 'admin', is_active = true, must_change_password = {}",
+            "CREATE user SET email = {}, name = 'Администратор', password_hash = {}, role = 'admin', is_active = true, must_change_password = {}",
             crate::db_helpers::sq(&email),
-            hash.replace('\\', "\\\\").replace('\'', "\\'"),
+            crate::db_helpers::sq(&hash),
             must_change
         ))
         .await?;
@@ -394,4 +466,38 @@ async fn seed_catalog() -> Result<()> {
 
     info!("Seeded demo catalog: {} categories, {} products", categories.len(), products.len());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrap_transaction_adds_semicolons_and_bounds() {
+        let sql = wrap_transaction(vec![
+            "CREATE a SET x = 1".to_string(),
+            "UPDATE a SET x = 2;".to_string(),
+        ]);
+        assert!(sql.starts_with("BEGIN TRANSACTION;\n"));
+        assert!(sql.ends_with("COMMIT TRANSACTION;"));
+        assert!(sql.contains("CREATE a SET x = 1;\n"));
+        assert!(sql.contains("UPDATE a SET x = 2;\n"));
+        assert!(!sql.contains(";;"));
+    }
+
+    #[test]
+    fn transient_classification_uses_sdk_error_kind() {
+        let conn = surrealdb::Error::connection("connection lost".to_string(), None);
+        assert!(is_transient_sdk(&conn));
+        let thrown = surrealdb::Error::thrown("boom".to_string());
+        assert!(!is_transient_sdk(&thrown));
+        // Текст с „http“ или „connection“ в аргумент не прави грешката транспентна.
+        let validation = surrealdb::Error::validation(
+            "invalid value for field connection http://example".to_string(),
+            None,
+        );
+        assert!(!is_transient_sdk(&validation));
+        let timeout = surrealdb::Error::internal("request timed out".to_string());
+        assert!(is_transient_sdk(&timeout));
+    }
 }

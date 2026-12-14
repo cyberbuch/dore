@@ -36,19 +36,19 @@ pub fn Header() -> Element {
                     if user.is_some() {
                         crate::components::push_bell::PushBell {}
                     }
-                    if user.is_some() {
-                        {
-                            let count = crate::cart::item_count();
-                            rsx! {
-                                Link { to: i18n::url("/cart"), class: "icon-btn cart-link", title: i18n::t("nav.cart"),
-                                    svg { width: "18", height: "18", view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round",
-                                        circle { cx: "9", cy: "21", r: "1" }
-                                        circle { cx: "20", cy: "21", r: "1" }
-                                        path { d: "M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" }
-                                    }
-                                    if count > 0 {
-                                        span { class: "cart-badge", "{count}" }
-                                    }
+                    {
+                        // Кошницата се вижда и от анонимни посетители (гост
+                        // количката е локална) — иначе добавеното „изчезва“.
+                        let count = crate::cart::item_count();
+                        rsx! {
+                            Link { to: i18n::url("/cart"), class: "icon-btn cart-link", title: i18n::t("nav.cart"),
+                                svg { width: "18", height: "18", view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round",
+                                    circle { cx: "9", cy: "21", r: "1" }
+                                    circle { cx: "20", cy: "21", r: "1" }
+                                    path { d: "M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" }
+                                }
+                                if count > 0 {
+                                    span { class: "cart-badge", "{count}" }
                                 }
                             }
                         }
@@ -66,6 +66,9 @@ pub fn Header() -> Element {
                                     spawn(async move { let _ = crate::pages::login::logout_user(token).await; });
                                     *CURRENT_USER.write() = None;
                                     *SESSION_TOKEN.write() = None;
+                                    // Локалното копие на количката не бива да остава
+                                    // за следващия акаунт в браузъра (сървърната е в базата).
+                                    crate::cart::clear_cart();
                                 },
                                 {i18n::t("nav.logout")}
                             }

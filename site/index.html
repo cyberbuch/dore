@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>DoShop — онлайн магазин, който работи за вас</title>
-    <meta name="description" content="DoShop — електронен магазин с Dioxus 0.7 и SurrealDB: български и английски език, светла и тъмна тема, плащания с Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow, фактури и одиторски файл към НАП.">
+    <meta name="description" content="DoShop — електронен магазин с Dioxus 0.7 и SurrealDB 4: български и английски, мулти-валута, пълнотекстово търсене, PWA, web push, плащания със Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow, фактури и одиторски файл към НАП.">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6fed'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='17' font-weight='bold' fill='white' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
 
     <!-- Споделяне в мрежи: Facebook / X / LinkedIn -->
@@ -13,7 +13,7 @@
     <meta property="og:locale" content="bg_BG">
     <meta property="og:locale:alternate" content="en_US">
     <meta property="og:title" content="DoShop — онлайн магазин, който работи за вас">
-    <meta property="og:description" content="Пълен електронен магазин: плащания с Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow, фактури с ЕИК и одиторски файл към НАП. На български и английски, в светла и тъмна тема.">
+    <meta property="og:description" content="Пълен електронен магазин: плащания със Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow, фактури и одиторски файл към НАП, мулти-валута, PWA, известия и REST API. На български и английски, в светла и тъмна тема.">
     <meta property="og:url" content="https://doshop.sbs/">
     <meta property="og:image" content="https://doshop.sbs/og.png">
     <meta property="og:image:secure_url" content="https://doshop.sbs/og.png">
@@ -23,7 +23,7 @@
     <meta property="og:image:alt" content="DoShop — електронен магазин">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="DoShop — онлайн магазин, който работи за вас">
-    <meta name="twitter:description" content="Плащания с Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow, фактури с ЕИК и одиторски файл към НАП.">
+    <meta name="twitter:description" content="Плащания със Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow, фактури и одиторски файл към НАП, мулти-валута, PWA и REST API.">
     <meta name="twitter:image" content="https://doshop.sbs/og.png">
     <link rel="stylesheet" href="styles.css">
 </head>
@@ -32,6 +32,7 @@
         <div class="wrap header-inner">
             <div class="brand">DoShop</div>
             <nav class="header-nav">
+                <a class="ghost" href="#features" data-i18n="nav_features">Възможности</a>
                 <a class="ghost" href="#flow" data-i18n="nav_flow">Поток</a>
                 <a class="ghost" href="#admin" data-i18n="nav_admin">Админ</a>
                 <a class="ghost" href="#plugins" data-i18n="nav_plugins">Плъгини</a>
@@ -45,11 +46,11 @@
     <main>
         <section class="hero">
             <div class="wrap">
-                <p class="eyebrow" data-i18n="eyebrow">Dioxus 0.7 · SurrealDB · едно приложение</p>
+                <p class="eyebrow" data-i18n="eyebrow">Dioxus 0.7 · SurrealDB 4 · едно приложение</p>
                 <h1 data-i18n="hero_title">Онлайн магазин, който работи за вас</h1>
                 <p class="lead" data-i18n="hero_lead">
                     Пълен електронен магазин с плащания, доставки, фактури и одиторски файл към НАП —
-                    на български и английски, в светла и тъмна тема.
+                    на български и английски, в светла и тъмна тема, с PWA, известия и REST API.
                 </p>
                 <div class="hero-actions">
                     <a class="btn" href="https://github.com/cyberbuch/dore" rel="noopener" data-i18n="cta_github">Виж проекта</a>
@@ -63,7 +64,7 @@
             <ol class="steps">
                 <li>
                     <strong data-i18n="flow_1_t">Каталог и количка</strong>
-                    <span data-i18n="flow_1">Продукти по категории, търсене и филтри; количката се пази в браузъра.</span>
+                    <span data-i18n="flow_1">Продукти по категории с пълнотекстово търсене, фасети и варианти; количката е сървърна за влезнали потребители и локална за гости.</span>
                 </li>
                 <li>
                     <strong data-i18n="flow_2_t">Поръчка и адрес</strong>
@@ -92,6 +93,10 @@
                     <p data-i18n="f_theme">Темите са модули — премествате пресета, а не компонентите.</p>
                 </article>
                 <article class="card">
+                    <h3 data-i18n="f_search_t">Пълнотекстово търсене</h3>
+                    <p data-i18n="f_search">SurrealDB 4.1 ngram + BM25: частични съвпадения, ранжиране и фасети по категория, цена и наличност.</p>
+                </article>
+                <article class="card">
                     <h3 data-i18n="f_pay_t">Плащания като плъгини</h3>
                     <p data-i18n="f_pay">Stripe (Checkout), Paysera (карта и банкови връзки, callback) и Airwallex.</p>
                 </article>
@@ -101,11 +106,55 @@
                 </article>
                 <article class="card">
                     <h3 data-i18n="f_oss_t">OSS и ДДС в ЕС</h3>
-                    <p data-i18n="f_oss">VIES валидация и фактура с нулево ДДС (обратно начисляне) за чуждестранни фирми.</p>
+                    <p data-i18n="f_oss">VIES валидация и фактура с нулево ДДС (обратно начисляване) за чуждестранни фирми.</p>
                 </article>
                 <article class="card">
                     <h3 data-i18n="f_nap_t">НАП и фактури</h3>
                     <p data-i18n="f_nap">Одиторски файл по Наредба Н-18 и фактури с ЕИК/ДДС номер по чл. 52о.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_cur_t">Мулти-валута</h3>
+                    <p data-i18n="f_cur">Показване в избрана валута по дневен курс на ЕЦБ с надценка и втора валута за показване; записът остава в евро.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_promo_t">Промо правила</h3>
+                    <p data-i18n="f_promo">Автоматични купони, „вземи 2, плати 1“ (BOGO) и отстъпка над праг — без въвеждане на код.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_stock_t">Мулти-склад</h3>
+                    <p data-i18n="f_stock">Складове, наличности по склад, трансфери между складове и резервации по склад при поръчка.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_pwa_t">PWA и офлайн</h3>
+                    <p data-i18n="f_pwa">Инсталира се на телефона; service worker кешира обвивката и статичните активи, така че витрината отваря и офлайн.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_push_t">Известия в браузъра</h3>
+                    <p data-i18n="f_push">Web push (VAPID) с абонамент от един бутон в хедъра; тест и разпращане до всички от админ панела.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_2fa_t">2FA за админ</h3>
+                    <p data-i18n="f_2fa">TOTP кодове с QR за сканиране от телефон; потвърждаване с код и изключване с парола.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_seo_t">SEO за два езика</h3>
+                    <p data-i18n="f_seo">Английска версия на /en/... със SSR, canonical и hreflang връзки и sitemap с alternates за всеки продукт.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_api_t">REST API и webhooks</h3>
+                    <p data-i18n="f_api">API ключове за ERP или склад, публичен REST API за продукти и поръчки и изходящи webhooks с HMAC подпис.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_marketing_t">Имейл маркетинг и SMS</h3>
+                    <p data-i18n="f_marketing">Напомняне за изоставена количка, честитки за рожден ден, бюлетин и SMS известия през шлюз.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_backup_t">Резервни копия</h3>
+                    <p data-i18n="f_backup">JSON дъмп на цялата база към Cloudflare R2 от админ панела или през скриптове за backup и restore.</p>
+                </article>
+                <article class="card">
+                    <h3 data-i18n="f_reviews_t">Ревюта, RMA и одит</h3>
+                    <p data-i18n="f_reviews">Модерация на ревюта с „Купил продукта“ бадж, заявки за връщане (RMA) с рефбънд и одит лог на всички админ действия.</p>
                 </article>
                 <article class="card">
                     <h3 data-i18n="f_ai_t">AI: SEO, преводи, етикети</h3>
@@ -123,6 +172,11 @@
                 <li data-i18n="admin_3">Поръчки със смяна на статус, куриерски товарителници, статус и отказ.</li>
                 <li data-i18n="admin_4">Настройки на куриерите, плащанията, пощата и OSS — всичко в базата.</li>
                 <li data-i18n="admin_5">Генератор на одиторски XML файл за НАП и справка по държави за OSS.</li>
+                <li data-i18n="admin_6">Складове — наличности по склад, трансфери и резервации.</li>
+                <li data-i18n="admin_7">Промо правила, ревюта за одобрение и RMA заявки.</li>
+                <li data-i18n="admin_8">REST API ключове и изходящи webhooks с HMAC подпис и повторения.</li>
+                <li data-i18n="admin_9">Web push, SMS шлюз и имейл маркетинг — от една карта в Настройки.</li>
+                <li data-i18n="admin_10">2FA (TOTP) с QR, одит лог и резервно копие към R2.</li>
             </ul>
         </section>
 
@@ -174,6 +228,11 @@
                             <td data-i18n="type_tax">Данъчен</td>
                             <td data-i18n="p_oss">Продажби извън България, VIES валидация, нулево ДДС за ЕС фирми.</td>
                         </tr>
+                        <tr>
+                            <td>SMS</td>
+                            <td data-i18n="type_notify">Известия</td>
+                            <td data-i18n="p_sms">Универсален HTTP шлюз за SMS при статус на доставка; тест от настройките.</td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -211,7 +270,7 @@
                 </article>
                 <article class="card">
                     <h3 data-i18n="f_eur_t">Валута — евро</h3>
-                    <p data-i18n="f_eur">България е в еврозоната от 2026 г. — цените са в евро, без конвертиране.</p>
+                    <p data-i18n="f_eur">България е в еврозоната от 2026 г. — цените са в евро; по желание се показват и в друга валута по курс на ЕЦБ, а фактурата пази курса.</p>
                 </article>
             </div>
         </section>
@@ -219,10 +278,11 @@
         <section class="wrap" id="stack">
             <h2 data-i18n="stack_title">Технологии и стартиране</h2>
             <ul class="stack">
-                <li>Dioxus 0.7 fullstack (Rust) — едно приложение за клиент и сървър</li>
-                <li>SurrealDB с миграции в <code>migrations/*.surql</code></li>
-                <li>Server functions, SSR и резервации в транзакции</li>
-                <li>Docker образ и docker compose за внедряване</li>
+                <li data-i18n="stack_1">Dioxus 0.7 fullstack (Rust) — едно приложение за клиент и сървър</li>
+                <li data-i18n="stack_2">SurrealDB 4.1 с официалния Rust SDK и миграции в migrations/*.surql</li>
+                <li data-i18n="stack_3">Server functions, SSR и резервации в транзакции</li>
+                <li data-i18n="stack_4">PWA със service worker, VAPID web push, REST API и webhooks</li>
+                <li data-i18n="stack_5">Docker образ и docker compose за внедряване</li>
             </ul>
             <pre class="code"><code># локално
 ./start.sh
@@ -230,7 +290,7 @@
 # или с Docker
 docker compose up -d --build</code></pre>
             <p class="muted" data-i18n="stack_note">
-                Приложението работи на порт 8091, SurrealDB на 8002. Ключовете на Stripe, Paysera и пощата се задават в средата или в админ панела.
+                Приложението работи на порт 8091, SurrealDB 4 на 8002. Ключовете на Stripe, Paysera и пощата се задават в средата или в админ панела.
             </p>
         </section>
     </main>

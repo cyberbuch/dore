@@ -1,26 +1,19 @@
 #![cfg(feature = "server")]
 
 use crate::error::{AppError, Result};
-use reqwest::Client;
 use serde_json::Value;
 use std::env;
-use std::sync::LazyLock;
-use std::time::Duration;
+use std::sync::{LazyLock, OnceLock};
+use surrealdb::engine::remote::http::{Client as HttpClient, Http};
+use surrealdb::opt::auth::Root;
+use surrealdb::Surreal;
 use tracing::{debug, error, info, instrument, warn};
-
-static HTTP: LazyLock<Client> = LazyLock::new(|| {
-    Client::builder()
-        .timeout(Duration::from_secs(30))
-        .pool_max_idle_per_host(10)
-        .pool_idle_timeout(Duration::from_secs(60))
-        .build()
-        .expect("Failed to create HTTP client")
-});
 
 static CONFIG: LazyLock<DbConfig> = LazyLock::new(|| {
     dotenvy::dotenv().ok();
     DbConfig {
-        url: env::var("SURREAL_URL").unwrap_or_else(|_| "http://127.0.0.1:8002/sql".to_string()),
+        url: env::var("SURREAL_URL")
+            .unwrap_or_else(|_| "http://127.0.0.1:8002/sql".to_string()),
         ns: env::var("SURREAL_NS").unwrap_or_else(|_| "doshop".to_string()),
         db: env::var("SURREAL_DB").unwrap_or_else(|_| "doshop".to_string()),
         user: env::var("SURREAL_USER").unwrap_or_else(|_| "root".to_string()),
@@ -36,51 +29,85 @@ struct DbConfig {
     pass: String,
 }
 
-/// Execute SQL and return one result set per statement envelope.
-/// Every envelope must have status OK, otherwise the whole call fails.
+/// Официален Rust SDK (surrealdb 4.x), HTTP двигател.
+static CLIENT: OnceLock<Surreal<HttpClient>> = OnceLock::new();
+
+fn endpoint() -> String {
+    // Нашият URL е http://host:port/sql — SDK-то очаква само host:port.
+    let url = CONFIG.url.trim_end_matches('/');
+    let no_scheme = url.split("://").last().unwrap_or(url);
+    no_scheme
+        .trim_end_matches('/')
+        .strip_suffix("/sql")
+        .unwrap_or(no_scheme.trim_end_matches('/'))
+        .to_string()
+}
+
+async fn client() -> Result<&'static Surreal<HttpClient>> {
+    if let Some(c) = CLIENT.get() {
+        return Ok(c);
+    }
+    let c = Surreal::new::<Http>(endpoint())
+        .await
+        .map_err(|e| AppError::Database(format!("connect: {}", e)))?;
+    c.signin(Root {
+        username: CONFIG.user.clone(),
+        password: CONFIG.pass.clone(),
+    })
+    .await
+    .map_err(|e| AppError::Database(format!("signin: {}", e)))?;
+    c.use_ns(&CONFIG.ns)
+        .use_db(&CONFIG.db)
+        .await
+        .map_err(|e| AppError::Database(format!("use ns/db: {}", e)))?;
+    let _ = CLIENT.set(c);
+    Ok(CLIENT.get().expect("client initialised"))
+}
+
+/// Изпълнява SQL и връща по един резултатен набор на всеки statement.
+/// Повтаря при транспентни грешки (до 3 опита), както стария HTTP клиент.
 #[instrument(skip(sql), fields(query_len = sql.len()))]
 pub async fn query_multi(sql: &str) -> Result<Vec<Vec<Value>>> {
     debug!("Executing query");
-
     let max_retries = 3u32;
-
     for attempt in 0..=max_retries {
-        let resp = HTTP
-            .post(&CONFIG.url)
-            .basic_auth(&CONFIG.user, Some(&CONFIG.pass))
-            .header("surreal-ns", &CONFIG.ns)
-            .header("surreal-db", &CONFIG.db)
-            .header("Accept", "application/json")
-            .body(sql.to_string())
-            .send()
-            .await?;
-
-        let status = resp.status();
-
-        if status.is_success() {
-            return parse_envelopes(resp).await;
+        match try_query_multi(sql).await {
+            Ok(r) => return Ok(r),
+            Err(e) if attempt < max_retries && is_transient(&e) => {
+                warn!(
+                    attempt = attempt + 1,
+                    max_retries = max_retries,
+                    error = %e,
+                    "Transient database error, retrying..."
+                );
+                tokio::time::sleep(std::time::Duration::from_millis(
+                    100 * 2u64.pow(attempt),
+                ))
+                .await;
+            }
+            Err(e) => return Err(e),
         }
-
-        if status.is_server_error() && attempt < max_retries {
-            warn!(
-                attempt = attempt + 1,
-                max_retries = max_retries,
-                status = status.as_u16(),
-                "Server error, retrying..."
-            );
-            tokio::time::sleep(Duration::from_millis(100 * 2u64.pow(attempt))).await;
-            continue;
-        }
-
-        let body = resp.text().await.unwrap_or_default();
-        error!(status = status.as_u16(), body = %body, "Database request failed");
-        return Err(AppError::Database(format!("HTTP {}: {}", status, body)));
     }
-
     Err(AppError::Database("Max retries exceeded".to_string()))
 }
 
-/// Execute SQL and return the first statement's result set.
+async fn try_query_multi(sql: &str) -> Result<Vec<Vec<Value>>> {
+    let c = client().await?;
+    let mut resp = c.query(sql).await.map_err(map_err)?;
+    let count = resp.num_statements();
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let v: surrealdb::types::Value = resp.take(i).map_err(map_err)?;
+        match v.into_json_value() {
+            Value::Array(arr) => out.push(arr),
+            other => out.push(vec![other]),
+        }
+    }
+    debug!(statements = out.len(), "Query returned results");
+    Ok(out)
+}
+
+/// Изпълнява SQL и връща резултата на първия statement.
 pub async fn query(sql: &str) -> Result<Vec<Value>> {
     let mut all = query_multi(sql).await?;
     Ok(if all.is_empty() {
@@ -90,42 +117,19 @@ pub async fn query(sql: &str) -> Result<Vec<Value>> {
     })
 }
 
-async fn parse_envelopes(resp: reqwest::Response) -> Result<Vec<Vec<Value>>> {
-    let body: Value = resp.json().await?;
+fn map_err(e: surrealdb::Error) -> AppError {
+    AppError::Database(e.to_string())
+}
 
-    let envelopes = body
-        .as_array()
-        .ok_or_else(|| AppError::Json("Expected array response".to_string()))?;
-
-    let mut out = Vec::with_capacity(envelopes.len());
-    for envelope in envelopes {
-        let status = envelope
-            .get("status")
-            .and_then(|s: &Value| s.as_str())
-            .unwrap_or("");
-
-        if status != "OK" {
-            let detail = envelope
-                .get("result")
-                .map(|v: &Value| v.to_string())
-                .unwrap_or_default();
-            error!(detail = %detail, "Query failed");
-            return Err(AppError::Database(format!("Query failed: {}", detail)));
-        }
-
-        let result = envelope
-            .get("result")
-            .cloned()
-            .unwrap_or(Value::Array(vec![]));
-
-        match result {
-            Value::Array(arr) => out.push(arr),
-            other => out.push(vec![other]),
-        }
-    }
-
-    debug!(statements = out.len(), "Query returned results");
-    Ok(out)
+/// Транспентни грешки — мрежови/сървърни; повтаряме.
+fn is_transient(e: &AppError) -> bool {
+    let s = e.to_string().to_lowercase();
+    s.contains("timed out")
+        || s.contains("connection")
+        || s.contains("transport")
+        || s.contains("http")
+        || s.contains("broken pipe")
+        || s.contains("service unavailable")
 }
 
 fn wrap_transaction(statements: Vec<String>) -> String {
@@ -168,13 +172,12 @@ pub async fn fetch_one<T: serde::de::DeserializeOwned>(sql: &str) -> Result<Opti
 }
 
 pub async fn init() -> Result<()> {
-    let _ = &*HTTP;
-    let _ = &*CONFIG;
+    let _ = client().await?;
     info!(
         url = %CONFIG.url,
         ns = %CONFIG.ns,
         db = %CONFIG.db,
-        "Database client initialized"
+        "Database client initialized (surrealdb SDK)"
     );
 
     run_migrations().await?;

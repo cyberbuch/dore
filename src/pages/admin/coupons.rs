@@ -3,6 +3,7 @@ use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{admin_list_coupons, delete_coupon, save_coupon};
+use crate::pages::warehouse_api::stock_product_choices;
 use dioxus::prelude::*;
 
 fn usage_text(c: &crate::models::Coupon) -> String {
@@ -34,6 +35,17 @@ pub fn AdminCoupons() -> Element {
     let mut f_min = use_signal(|| "0".to_string());
     let mut f_max = use_signal(|| "0".to_string());
     let mut f_expires = use_signal(String::new);
+    let mut f_kind = use_signal(|| "standard".to_string());
+    let mut f_auto = use_signal(|| false);
+    let mut f_buy = use_signal(String::new);
+    let mut f_buy_qty = use_signal(|| "1".to_string());
+    let mut f_get = use_signal(String::new);
+    let mut f_get_qty = use_signal(|| "1".to_string());
+
+    let choices = use_resource(move || {
+        let token = crate::auth::sess_token();
+        async move { stock_product_choices(token).await }
+    });
 
     let coupons = use_server_future(move || {
         let token = crate::auth::sess_token();
@@ -102,6 +114,9 @@ pub fn AdminCoupons() -> Element {
                     f_code.set(String::new()); f_type.set("percentage".into());
                     f_value.set("10".into()); f_min.set("0".into());
                     f_max.set("0".into()); f_expires.set(String::new());
+                    f_kind.set("standard".into()); f_auto.set(false);
+                    f_buy.set(String::new()); f_buy_qty.set("1".into());
+                    f_get.set(String::new()); f_get_qty.set("1".into());
                     modal_open.set(true);
                 },
                 {i18n::t("admin.new")}
@@ -138,6 +153,57 @@ pub fn AdminCoupons() -> Element {
                     oninput: move |e| f_expires.set(e.value()),
                 }
             }
+            div { class: "form-group",
+                label { class: "label", {i18n::t("admin.coupons.kind")} }
+                select {
+                    class: "input",
+                    value: "{f_kind}",
+                    onchange: move |e| f_kind.set(e.value()),
+                    option { value: "standard", {i18n::t("admin.coupons.kind_standard")} }
+                    option { value: "bogo", {i18n::t("admin.coupons.kind_bogo")} }
+                }
+            }
+            div { class: "form-group",
+                label { style: "display: flex; gap: 8px; align-items: center;",
+                    input {
+                        r#type: "checkbox",
+                        checked: f_auto(),
+                        onchange: move |e| f_auto.set(e.checked()),
+                    }
+                    {i18n::t("admin.coupons.auto_apply")}
+                }
+                p { class: "hint", {i18n::t("admin.coupons.auto_hint")} }
+            }
+            if f_kind() == "bogo" {
+                div { class: "form-grid",
+                    div { class: "form-group",
+                        label { class: "label", {i18n::t("admin.coupons.buy_product")} }
+                        select {
+                            class: "input",
+                            value: "{f_buy}",
+                            onchange: move |e| f_buy.set(e.value()),
+                            option { value: "", {i18n::t("admin.warehouses.pick")} }
+                            for p in choices.read().as_ref().and_then(|r| r.as_ref().ok()).map(|l| l.clone()).unwrap_or_default().iter() {
+                                option { value: "{p.id}", "{p.name}" }
+                            }
+                        }
+                    }
+                    coupon_field { label: i18n::t("admin.coupons.buy_qty"), value: f_buy_qty }
+                    div { class: "form-group",
+                        label { class: "label", {i18n::t("admin.coupons.get_product")} }
+                        select {
+                            class: "input",
+                            value: "{f_get}",
+                            onchange: move |e| f_get.set(e.value()),
+                            option { value: "", {i18n::t("admin.warehouses.pick")} }
+                            for p in choices.read().as_ref().and_then(|r| r.as_ref().ok()).map(|l| l.clone()).unwrap_or_default().iter() {
+                                option { value: "{p.id}", "{p.name}" }
+                            }
+                        }
+                    }
+                    coupon_field { label: i18n::t("admin.coupons.get_qty"), value: f_get_qty }
+                }
+            }
             div { style: "display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px;",
                 Button {
                     text: i18n::t("common.save").to_string(),
@@ -146,11 +212,19 @@ pub fn AdminCoupons() -> Element {
                         let max = f_max().trim().parse::<i64>().unwrap_or(0);
                         let expires = if f_expires().trim().is_empty() { None } else { Some(f_expires()) };
                         let token = crate::auth::sess_token();
+                        let kind = f_kind();
+                        let buy = f_buy();
+                        let get = f_get();
+                        let buy_qty = f_buy_qty().trim().parse::<i64>().unwrap_or(1);
+                        let get_qty = f_get_qty().trim().parse::<i64>().unwrap_or(1);
                         spawn(async move {
                             match save_coupon(
                                 token, None, f_code(), f_type(),
                                 f_value().trim().parse::<f64>().unwrap_or(0.0),
                                 min, max, expires,
+                                kind, f_auto(),
+                                if buy.is_empty() { None } else { Some(buy) }, buy_qty,
+                                if get.is_empty() { None } else { Some(get) }, get_qty,
                             ).await {
                                 Ok(_) => { modal_open.set(false); tick += 1; }
                                 Err(e) => error.set(Some(tr(&e.to_string()))),

@@ -808,6 +808,51 @@ pub struct Coupon {
     pub max_usage: i64,
     pub used_count: i64,
     pub expires_at: Option<String>,
+    /// "standard" | "bogo" (купи X вземи Y) — ROADMAP 2.7.
+    pub promo_kind: String,
+    /// Автоприложим без код — вкл. „отстъпка над праг“.
+    pub auto_apply: bool,
+    pub buy_product_id: Option<String>,
+    pub buy_qty: i64,
+    pub get_product_id: Option<String>,
+    pub get_qty: i64,
+}
+
+/// Купон от SurrealDB ред — споделен между админ API и checkout.
+pub fn coupon_from_value(v: &serde_json::Value) -> Option<Coupon> {
+    Some(Coupon {
+        id: v.get("id")?.as_str()?.to_string(),
+        code: v.get("code").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        discount_type: v
+            .get("discount_type")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        discount_value: v.get("discount_value").and_then(|x| x.as_f64()).unwrap_or(0.0),
+        min_order_cents: v.get("min_order_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+        max_usage: v.get("max_usage").and_then(|x| x.as_i64()).unwrap_or(0),
+        used_count: v.get("used_count").and_then(|x| x.as_i64()).unwrap_or(0),
+        expires_at: v
+            .get("expires_at")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        promo_kind: v
+            .get("promo_kind")
+            .and_then(|x| x.as_str())
+            .unwrap_or("standard")
+            .to_string(),
+        auto_apply: v.get("auto_apply").and_then(|x| x.as_bool()).unwrap_or(false),
+        buy_product_id: v
+            .get("buy_product_id")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        buy_qty: v.get("buy_qty").and_then(|x| x.as_i64()).unwrap_or(1),
+        get_product_id: v
+            .get("get_product_id")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        get_qty: v.get("get_qty").and_then(|x| x.as_i64()).unwrap_or(1),
+    })
 }
 
 pub fn shipping_cents(subtotal_cents: i64) -> i64 {
@@ -826,6 +871,30 @@ pub fn coupon_discount_cents(coupon: &Coupon, total_cents: i64) -> i64 {
         _ => 0,
     };
     discount.min(total_cents).max(0)
+}
+
+/// Отстъпка „купи X вземи Y“: за всеки `buy_qty` бройки от buy продукта —
+/// `get_qty` бройки от get продукта безплатно. Get продуктът трябва да е в
+/// поръчката; безплатните бройки се ограничават до неговото количество.
+pub fn bogo_discount_cents(coupon: &Coupon, lines: &[(String, i64, i64)]) -> i64 {
+    let (buy_pid, get_pid) = match (&coupon.buy_product_id, &coupon.get_product_id) {
+        (Some(b), Some(g)) => (b.clone(), g.clone()),
+        _ => return 0,
+    };
+    let buy_qty = coupon.buy_qty.max(1);
+    let get_qty = coupon.get_qty.max(1);
+    let buy_line = lines.iter().find(|(pid, _, _)| *pid == buy_pid);
+    let get_line = lines.iter().find(|(pid, _, _)| *pid == get_pid);
+    let bought = match buy_line {
+        Some((_, q, _)) if *q >= buy_qty => *q,
+        _ => return 0,
+    };
+    let (in_cart, unit_price) = match get_line {
+        Some((_, q, p)) => (*q, *p),
+        None => return 0,
+    };
+    let free = ((bought / buy_qty) * get_qty).min(in_cart);
+    (free * unit_price).max(0)
 }
 
 pub(crate) fn unix_now() -> i64 {

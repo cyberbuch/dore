@@ -62,27 +62,7 @@ async fn find_coupon(code: &str) -> Result<Option<Coupon>, String> {
     ))
     .await
     .map_err(|e| e.to_string())?;
-    Ok(rows.first().and_then(coupon_from_value))
-}
-
-fn coupon_from_value(v: &Value) -> Option<Coupon> {
-    Some(Coupon {
-        id: v.get("id")?.as_str()?.to_string(),
-        code: v.get("code").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        discount_type: v
-            .get("discount_type")
-            .and_then(|x| x.as_str())
-            .unwrap_or("")
-            .to_string(),
-        discount_value: v.get("discount_value").and_then(|x| x.as_f64()).unwrap_or(0.0),
-        min_order_cents: v.get("min_order_cents").and_then(|x| x.as_i64()).unwrap_or(0),
-        max_usage: v.get("max_usage").and_then(|x| x.as_i64()).unwrap_or(0),
-        used_count: v.get("used_count").and_then(|x| x.as_i64()).unwrap_or(0),
-        expires_at: v
-            .get("expires_at")
-            .and_then(|x| x.as_str())
-            .map(|s| s.to_string()),
-    })
+    Ok(rows.first().and_then(crate::models::coupon_from_value))
 }
 
 /// Проверява купон според текущата поръчка. Връща ключ на грешка или ().
@@ -102,8 +82,48 @@ fn check_coupon(coupon: &Coupon, total_cents: i64) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Редове на поръчката като (product_id, qty, единична цена) — вход за
+/// промо сметките (bogo се смята по позиции).
+pub type LinePrice = (String, i64, i64);
+
+/// Ефективна отстъпка: standard — върху сумата; bogo — по позиции.
+fn effective_discount(coupon: &Coupon, total_cents: i64, lines: &[LinePrice]) -> i64 {
+    if coupon.promo_kind == "bogo" {
+        crate::models::bogo_discount_cents(coupon, lines).min(total_cents)
+    } else {
+        crate::models::coupon_discount_cents(coupon, total_cents)
+    }
+}
+
+/// Най-добрата автоприложима промоция (ако има) за текущата поръчка.
+#[cfg(feature = "server")]
+async fn best_auto_coupon(
+    total_cents: i64,
+    lines: &[LinePrice],
+) -> Result<Option<Coupon>, String> {
+    use crate::db::query;
+
+    let rows = query("SELECT * FROM coupon WHERE auto_apply = true").await.map_err(|e| e.to_string())?;
+    let mut best: Option<(Coupon, i64)> = None;
+    for row in rows.iter() {
+        if let Some(c) = crate::models::coupon_from_value(row) {
+            if check_coupon(&c, total_cents).is_err() {
+                continue;
+            }
+            let discount = effective_discount(&c, total_cents, lines);
+            if discount > 0 && best.as_ref().map(|(_, d)| discount > *d).unwrap_or(true) {
+                best = Some((c, discount));
+            }
+        }
+    }
+    Ok(best.map(|(c, _)| c))
+}
+
 #[server]
-pub async fn validate_coupon(code: String, subtotal_cents: i64) -> Result<CouponPreview, ServerFnError> {
+pub async fn validate_coupon(
+    code: String,
+    lines: Vec<OrderLineReq>,
+) -> Result<CouponPreview, ServerFnError> {
     // Публичен ендпойнт — глобален лимит против изброяване на купони.
     if !crate::server::ratelimit::hit(
         "coupon:*",
@@ -112,16 +132,58 @@ pub async fn validate_coupon(code: String, subtotal_cents: i64) -> Result<Coupon
     ) {
         return Err(ServerFnError::new("err.too_many_attempts"));
     }
-    let coupon = find_coupon(code.trim())
-        .await
-        .map_err(ServerFnError::new)?;
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    // Цените идват от базата — както при place_order.
+    let mut line_prices: Vec<LinePrice> = Vec::new();
+    let mut total_cents = 0i64;
+    for l in lines.iter() {
+        let mut unit: Option<i64> = None;
+        if let Some(vid) = l.variant_id.as_deref().filter(|v| !v.is_empty()) {
+            let rows = query(&format!(
+                "SELECT price_cents FROM ONLY type::thing({})",
+                sq(vid)
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+            unit = rows
+                .first()
+                .and_then(|v| v.get("price_cents"))
+                .and_then(|x| x.as_i64());
+        }
+        if unit.is_none() {
+            let rows = query(&format!(
+                "SELECT price_cents FROM ONLY type::thing({})",
+                sq(&l.product_id)
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+            unit = rows
+                .first()
+                .and_then(|v| v.get("price_cents"))
+                .and_then(|x| x.as_i64());
+        }
+        let unit = unit.unwrap_or(0);
+        total_cents += unit * l.quantity;
+        line_prices.push((l.product_id.clone(), l.quantity, unit));
+    }
+
+    // Празен код = най-добрата автоприложима промоция (2.7).
+    let coupon = if code.trim().is_empty() {
+        best_auto_coupon(total_cents, &line_prices)
+            .await
+            .map_err(ServerFnError::new)?
+    } else {
+        find_coupon(code.trim()).await.map_err(ServerFnError::new)?
+    };
     let coupon = coupon.ok_or_else(|| ServerFnError::new("err.coupon_invalid"))?;
-    check_coupon(&coupon, subtotal_cents).map_err(ServerFnError::new)?;
+    check_coupon(&coupon, total_cents).map_err(ServerFnError::new)?;
     Ok(CouponPreview {
         code: coupon.code.clone(),
         discount_type: coupon.discount_type.clone(),
         discount_value: coupon.discount_value,
-        discount_cents: coupon_discount_cents(&coupon, subtotal_cents),
+        discount_cents: effective_discount(&coupon, total_cents, &line_prices),
     })
 }
 
@@ -480,7 +542,12 @@ pub async fn place_order(
     let total_cents: i64 = merged.iter().map(|l| line_price(l) * l.quantity).sum();
 
     // Купонът се валидира преди транзакцията (за читав ключ на грешка),
-    // а броячът се инкрементира в транзакцията.
+    // а броячът се инкрементира в транзакцията. Без код — автоприложима
+    // промоция, ако има подходяща (ROADMAP 2.7).
+    let line_prices: Vec<LinePrice> = merged
+        .iter()
+        .map(|l| (l.product_id.clone(), l.quantity, line_price(l)))
+        .collect();
     let coupon = match coupon_code.as_deref().filter(|c| !c.trim().is_empty()) {
         Some(code) => {
             let c = find_coupon(code.trim())
@@ -490,11 +557,13 @@ pub async fn place_order(
             check_coupon(&c, total_cents).map_err(ServerFnError::new)?;
             Some(c)
         }
-        None => None,
+        None => best_auto_coupon(total_cents, &line_prices)
+            .await
+            .map_err(ServerFnError::new)?,
     };
     let discount_cents = coupon
         .as_ref()
-        .map(|c| coupon_discount_cents(c, total_cents))
+        .map(|c| effective_discount(c, total_cents, &line_prices))
         .unwrap_or(0);
     let shipping = shipping_cents(total_cents);
     let final_cents = (total_cents - discount_cents).max(0) + shipping;
@@ -599,7 +668,11 @@ pub async fn place_order(
         discount_cents,
         shipping,
         final_cents,
-        sq_opt(&coupon_code),
+        // Записваме кода на ефективния купон — и при автопромоция.
+        sq_opt(&coupon
+            .as_ref()
+            .map(|c| c.code.clone())
+            .or_else(|| coupon_code.clone())),
         address_sql,
         buyer_sql,
         vies_valid_sql,

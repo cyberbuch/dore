@@ -742,6 +742,18 @@ translations! {
     "admin.coupons.usage" => { bg: "Употреби", en: "Usage" },
     "admin.coupons.expires" => { bg: "Валиден до", en: "Expires" },
     "admin.coupons.expires_hint" => { bg: "Валиден до", en: "Valid until" },
+    "admin.coupons.kind" => { bg: "Вид промоция", en: "Promo kind" },
+    "admin.coupons.kind_standard" => { bg: "Стандартен", en: "Standard" },
+    "admin.coupons.kind_bogo" => { bg: "Купи X вземи Y", en: "Buy X get Y" },
+    "admin.coupons.auto_apply" => { bg: "Автоприложим (без код)", en: "Auto-applied (no code)" },
+    "admin.coupons.auto_hint" => {
+        bg: "Вкл. „отстъпка над праг“ — прилага се автоматично при поръчка, без код.",
+        en: "Including “spend-threshold” discounts — applied automatically at checkout, no code needed."
+    },
+    "admin.coupons.buy_product" => { bg: "Купи продукт", en: "Buy product" },
+    "admin.coupons.buy_qty" => { bg: "Купи брой", en: "Buy qty" },
+    "admin.coupons.get_product" => { bg: "Вземи продукт", en: "Get product" },
+    "admin.coupons.get_qty" => { bg: "Вземи брой", en: "Get qty" },
     "admin.coupons.new_title" => { bg: "Нов купон", en: "New coupon" },
     "admin.coupons.delete_title" => { bg: "Изтриване на купон", en: "Delete coupon" },
     "admin.coupons.delete_text" => {

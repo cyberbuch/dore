@@ -128,12 +128,12 @@ pub async fn stock_levels_list(token: String) -> Result<Vec<StockLevel>, ServerF
         .collect())
 }
 
-/// Избор на продукти за формата за трансфер.
+/// Избор на продукти за формите (трансфер, промоции) — имената са публични.
 #[server]
 pub async fn stock_product_choices(token: String) -> Result<Vec<WarehouseChoice>, ServerFnError> {
     use crate::db::query;
 
-    crate::server::guard::require_perm(&token, "orders").await?;
+    crate::server::guard::require_user(&token).await?;
     let rows = query("SELECT id, name FROM product ORDER BY name ASC")
         .await
         .map_err(ServerFnError::new)?;

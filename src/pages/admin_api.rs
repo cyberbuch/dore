@@ -10,23 +10,7 @@ fn product_from(v: &Value) -> Option<Product> {
 }
 
 fn coupon_from(v: &Value) -> Option<Coupon> {
-    Some(Coupon {
-        id: v.get("id")?.as_str()?.to_string(),
-        code: v.get("code").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-        discount_type: v
-            .get("discount_type")
-            .and_then(|x| x.as_str())
-            .unwrap_or("")
-            .to_string(),
-        discount_value: v.get("discount_value").and_then(|x| x.as_f64()).unwrap_or(0.0),
-        min_order_cents: v.get("min_order_cents").and_then(|x| x.as_i64()).unwrap_or(0),
-        max_usage: v.get("max_usage").and_then(|x| x.as_i64()).unwrap_or(0),
-        used_count: v.get("used_count").and_then(|x| x.as_i64()).unwrap_or(0),
-        expires_at: v
-            .get("expires_at")
-            .and_then(|x| x.as_str())
-            .map(|s| s.to_string()),
-    })
+    crate::models::coupon_from_value(v)
 }
 
 // ---------- Продукти ----------
@@ -463,6 +447,12 @@ pub async fn save_coupon(
     min_order_cents: i64,
     max_usage: i64,
     expires_at: Option<String>,
+    promo_kind: String,
+    auto_apply: bool,
+    buy_product_id: Option<String>,
+    buy_qty: i64,
+    get_product_id: Option<String>,
+    get_qty: i64,
 ) -> Result<Coupon, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::sq;
@@ -471,37 +461,59 @@ pub async fn save_coupon(
     if code.trim().is_empty() || !(discount_type == "fixed" || discount_type == "percentage") {
         return Err(ServerFnError::new("err.validation"));
     }
+    let promo_kind = promo_kind.trim().to_string();
+    if promo_kind != "standard" && promo_kind != "bogo" {
+        return Err(ServerFnError::new("err.validation"));
+    }
+    // За „купи X вземи Y“ и двата продукта са задължителни.
+    let buy = buy_product_id.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty());
+    let get = get_product_id.as_deref().map(|s| s.trim()).filter(|s| !s.is_empty());
+    if promo_kind == "bogo" && (buy.is_none() || get.is_none()) {
+        return Err(ServerFnError::new("err.validation"));
+    }
+
+    let expires_sql = match &expires_at {
+        Some(e) if !e.trim().is_empty() => sq(e.trim()),
+        _ => "NONE".to_string(),
+    };
+    let buy_sql = match buy {
+        Some(b) => sq(b),
+        _ => "NONE".to_string(),
+    };
+    let get_sql = match get {
+        Some(g) => sq(g),
+        _ => "NONE".to_string(),
+    };
+    let fields = format!(
+        "code = {}, discount_type = {}, discount_value = {}, min_order_cents = {}, \
+         max_usage = {}, expires_at = {}, promo_kind = {}, auto_apply = {}, \
+         buy_product_id = {}, buy_qty = {}, get_product_id = {}, get_qty = {}",
+        sq(code.trim().to_uppercase().as_str()),
+        sq(&discount_type),
+        discount_value,
+        min_order_cents.max(0),
+        max_usage.max(0),
+        expires_sql,
+        sq(&promo_kind),
+        auto_apply,
+        buy_sql,
+        buy_qty.max(1),
+        get_sql,
+        get_qty.max(1),
+    );
 
     let rows = if let Some(cid) = id.filter(|i| !i.is_empty()) {
         query(&format!(
-            "UPDATE coupon SET code = {}, discount_type = {}, discount_value = {}, \
-             min_order_cents = {}, max_usage = {}, expires_at = {} WHERE id = type::thing({})",
-            sq(code.trim().to_uppercase().as_str()),
-            sq(&discount_type),
-            discount_value,
-            min_order_cents.max(0),
-            max_usage.max(0),
-            match &expires_at {
-                Some(e) if !e.trim().is_empty() => sq(e.trim()),
-                _ => "NONE".to_string(),
-            },
+            "UPDATE coupon SET {} WHERE id = type::thing({})",
+            fields,
             sq(&cid)
         ))
         .await
         .map_err(ServerFnError::new)?
     } else {
         query(&format!(
-            "CREATE coupon SET code = {}, discount_type = {}, discount_value = {}, \
-             min_order_cents = {}, max_usage = {}, used_count = 0, expires_at = {}",
-            sq(code.trim().to_uppercase().as_str()),
-            sq(&discount_type),
-            discount_value,
-            min_order_cents.max(0),
-            max_usage.max(0),
-            match &expires_at {
-                Some(e) if !e.trim().is_empty() => sq(e.trim()),
-                _ => "NONE".to_string(),
-            }
+            "CREATE coupon SET {}, used_count = 0",
+            fields
         ))
         .await
         .map_err(ServerFnError::new)?

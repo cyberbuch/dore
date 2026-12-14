@@ -49,6 +49,28 @@ pub fn Checkout() -> Element {
     let shipping = shipping_cents(subtotal);
     let total = (subtotal - discount).max(0) + shipping;
 
+    // Автоприложима промоция (ROADMAP 2.7) — показва се без код.
+    use_effect(move || {
+        let lines: Vec<OrderLineReq> = cart_items()
+            .into_iter()
+            .map(|i| OrderLineReq {
+                product_id: i.product_id,
+                quantity: i.quantity,
+                variant_id: i.variant_id.clone(),
+            })
+            .collect();
+        if lines.is_empty() {
+            return;
+        }
+        spawn(async move {
+            if let Ok(p) = validate_coupon(String::new(), lines).await {
+                if preview.peek().is_none() {
+                    preview.set(Some(p));
+                }
+            }
+        });
+    });
+
     let nav = use_navigator();
 
     let oss = use_server_future(move || async move { oss_enabled().await })?;
@@ -203,10 +225,16 @@ pub fn Checkout() -> Element {
                             class: "btn btn-secondary",
                             onclick: move |_| {
                                 let code = coupon_input();
-                                if code.trim().is_empty() { return; }
-                                let amount = cart::subtotal_cents();
+                                let lines: Vec<OrderLineReq> = cart_items()
+                                    .into_iter()
+                                    .map(|i| OrderLineReq {
+                                        product_id: i.product_id,
+                                        quantity: i.quantity,
+                                        variant_id: i.variant_id.clone(),
+                                    })
+                                    .collect();
                                 spawn(async move {
-                                    match validate_coupon(code.trim().to_string(), amount).await {
+                                    match validate_coupon(code.trim().to_string(), lines).await {
                                         Ok(p) => { preview.set(Some(p)); coupon_error.set(None); }
                                         Err(e) => { preview.set(None); coupon_error.set(Some(tr(&e.to_string()))); }
                                     }

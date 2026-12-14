@@ -12,6 +12,7 @@ pub mod rest;
 pub mod session;
 pub mod stock;
 pub mod stripe;
+pub mod totp;
 pub mod webhooks;
 
 /// robots.txt за приложението (лендингът в site/ има свой).

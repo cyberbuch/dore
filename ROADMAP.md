@@ -60,7 +60,7 @@
 
 - **Мулти-валута v2** — плащания и цени в две валути (след 2.8).
 - **Web push известия** (Service Worker + FCM) — до development на 2.4; за връщане на клиенти.
-- **2FA (TOTP) за админ** — контрол на достъпа при нарастващ екип.
+- ✅ **2FA (TOTP) за админ** — включване с QR + секрет в Настройки, код при вход, изключване с парола; RFC 6238, допуск ±1 стъпка.
 - ✅ **Резервни копия/restore на SurrealDB** — админ „Направи backup в R2“ (JSON дъмп, папка `backups/`) + `scripts/backup.sh`/`restore.sh` + [docs/backups.md](docs/backups.md).
 - ✅ **Full-text търсене** (SurrealDB search analyzer, ngram 2..4 + BM25) — надграждане на 2.1; изискваше SurrealDB 4.1 + Rust SDK 4.1.
 - **hreflang/SEO за BG↔EN** — двойно езични страници с alternates.

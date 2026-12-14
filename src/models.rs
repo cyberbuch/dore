@@ -35,6 +35,9 @@ pub struct User {
     pub must_change_password: bool,
     /// Рожден ден (YYYY-MM-DD) — за поздравително писмо (ROADMAP 2.3).
     pub birthday: Option<String>,
+    /// TOTP за 2FA (ROADMAP Фаза 3): секрет (base32) и флаг.
+    pub totp_secret: Option<String>,
+    pub totp_enabled: bool,
     #[serde(skip_serializing)]
     pub password_hash: Option<String>,
 }
@@ -44,6 +47,8 @@ pub struct User {
 pub struct LoginResult {
     pub user: User,
     pub token: String,
+    /// true = акаунтът изисква еднократен код — логинът се повтаря с него.
+    pub requires_totp: bool,
 }
 
 /// Сумата в стотинки (minor units) — цяло число, без float дрейф.

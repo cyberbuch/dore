@@ -2,6 +2,7 @@ use crate::components::common::{Alert, Button, LoadingSpinner};
 use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
+use crate::pages::admin::settings_2fa::TwoFactorCard;
 use crate::pages::admin::settings_backup::BackupCard;
 use crate::pages::admin::settings_fx::FxCard;
 use crate::pages::admin::settings_integrations::IntegrationsCards;
@@ -1226,6 +1227,7 @@ pub fn AdminSettings() -> Element {
         SmsCard {}
         FxCard {}
         BackupCard {}
+        TwoFactorCard {}
     }
 }
 

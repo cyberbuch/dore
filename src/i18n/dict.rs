@@ -928,6 +928,26 @@ translations! {
         en: "Full JSON dump of all tables — to Cloudflare R2 (backups/ folder) or locally."
     },
     "admin.backup.run" => { bg: "Направи backup в R2", en: "Make R2 backup" },
+    "admin.2fa.title" => { bg: "2FA (еднократни кодове)", en: "2FA (one-time codes)" },
+    "admin.2fa.hint" => {
+        bg: "TOTP код от приложение (Google Authenticator и др.) при вход. Задайте секрета и потвърдете с код.",
+        en: "TOTP code from an app (Google Authenticator etc.) at sign-in. Set a secret and confirm with a code."
+    },
+    "admin.2fa.status" => { bg: "Състояние", en: "Status" },
+    "admin.2fa.on" => { bg: "включена", en: "enabled" },
+    "admin.2fa.off" => { bg: "изключена", en: "disabled" },
+    "admin.2fa.start" => { bg: "Включи 2FA", en: "Enable 2FA" },
+    "admin.2fa.secret" => { bg: "Секрет (въведете ръчно)", en: "Secret (enter manually)" },
+    "admin.2fa.scan_hint" => { bg: "Въведете секрета в приложението и потвърдете с 6-цифрения код.", en: "Enter the secret in the app and confirm with the 6-digit code." },
+    "admin.2fa.code" => { bg: "Еднократен код", en: "One-time code" },
+    "admin.2fa.confirm" => { bg: "Потвърди", en: "Confirm" },
+    "admin.2fa.disable" => { bg: "Изключи 2FA", en: "Disable 2FA" },
+    "admin.2fa.enabled" => { bg: "2FA е включена.", en: "2FA enabled." },
+    "admin.2fa.disabled" => { bg: "2FA е изключена.", en: "2FA disabled." },
+    "err.2fa_invalid" => { bg: "Невалиден еднократен код.", en: "Invalid one-time code." },
+    "err.2fa_required" => { bg: "Изисква се еднократен код.", en: "One-time code required." },
+    "err.2fa_no_setup" => { bg: "Няма започнато настройване на 2FA.", en: "No 2FA setup started." },
+    "auth.totp" => { bg: "Еднократен код", en: "One-time code" },
     "admin.backup.done" => { bg: "Качено", en: "Uploaded" },
     "admin.backup.scripts" => {
         bg: "Локално: ./scripts/backup.sh (SurrealQL дъмп в backups/) и ./scripts/restore.sh <файл>.",

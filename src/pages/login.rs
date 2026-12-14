@@ -74,7 +74,11 @@ pub async fn register_user(
                 .and_then(|v| serde_json::from_value(v).ok())
                 .ok_or_else(|| ServerFnError::new("err.generic"))?;
             let token = crate::server::session::issue(&uid).await?;
-            return Ok(LoginResult { user, token });
+            return Ok(LoginResult {
+                user,
+                token,
+                requires_totp: false,
+            });
         }
         return Err(ServerFnError::new("err.email_taken"));
     }
@@ -98,11 +102,19 @@ pub async fn register_user(
 
     let uid = user.id.clone().unwrap_or_default();
     let token = crate::server::session::issue(&uid).await?;
-    Ok(LoginResult { user, token })
+    Ok(LoginResult {
+        user,
+        token,
+        requires_totp: false,
+    })
 }
 
 #[server]
-async fn login_user(email: String, password: String) -> Result<LoginResult, ServerFnError> {
+async fn login_user(
+    email: String,
+    password: String,
+    totp_code: Option<String>,
+) -> Result<LoginResult, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::sq;
 
@@ -145,9 +157,35 @@ async fn login_user(email: String, password: String) -> Result<LoginResult, Serv
         return Err(ServerFnError::new("err.invalid_credentials"));
     }
 
+    // 2FA: при включена защита се изисква валиден еднократен код; без него
+    // се връща requires_totp и се повторява логина с кода.
+    if user.totp_enabled {
+        let code_ok = user
+            .totp_secret
+            .as_deref()
+            .map(|secret| {
+                totp_code
+                    .as_deref()
+                    .map(|code| crate::server::totp::verify(secret, code))
+                    .unwrap_or(false)
+            })
+            .unwrap_or(false);
+        if !code_ok {
+            return Ok(LoginResult {
+                user,
+                token: String::new(),
+                requires_totp: true,
+            });
+        }
+    }
+
     let uid = user.id.clone().unwrap_or_default();
     let token = crate::server::session::issue(&uid).await?;
-    Ok(LoginResult { user, token })
+    Ok(LoginResult {
+        user,
+        token,
+        requires_totp: false,
+    })
 }
 
 #[server]
@@ -167,6 +205,8 @@ pub fn Login() -> Element {
     i18n::subscribe();
     let mut email = use_signal(String::new);
     let mut password = use_signal(String::new);
+    let mut totp_code = use_signal(String::new);
+    let mut show_totp = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);
     let mut loading = use_signal(|| false);
     let nav = use_navigator();
@@ -178,12 +218,18 @@ pub fn Login() -> Element {
             error.set(Some(i18n::t("err.validation").to_string()));
             return;
         }
+        let code = totp_code();
+        let code_opt = if code.trim().is_empty() { None } else { Some(code) };
         loading.set(true);
         error.set(None);
         spawn(async move {
-            match login_user(e, p).await {
+            match login_user(e, p, code_opt).await {
                 Ok(result) => {
                     loading.set(false);
+                    if result.requires_totp {
+                        show_totp.set(true);
+                        return;
+                    }
                     let is_guest = result.user.role == crate::models::ROLE_GUEST;
                     *crate::auth::SESSION_TOKEN.write() = Some(result.token);
                     *crate::auth::CURRENT_USER.write() = Some(result.user);
@@ -227,6 +273,20 @@ pub fn Login() -> Element {
                         value: "{password}",
                         oninput: move |ev| password.set(ev.value()),
                         onkeydown: move |ev| { if ev.key() == Key::Enter { submit(); } },
+                    }
+                }
+                if show_totp() {
+                    div { class: "form-group",
+                        label { class: "label", {i18n::t("auth.totp")} }
+                        input {
+                            class: "input",
+                            r#type: "text",
+                            inputmode: "numeric",
+                            placeholder: "000000",
+                            value: "{totp_code}",
+                            oninput: move |ev| totp_code.set(ev.value()),
+                            onkeydown: move |ev| { if ev.key() == Key::Enter { submit(); } },
+                        }
                     }
                 }
 

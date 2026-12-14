@@ -24,6 +24,8 @@ md5 = { version = "0.7", optional = true }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls"], optional = true }
 genpdf = { version = "0.2", optional = true }
 surrealdb = { version = "4.1", default-features = false, features = ["protocol-http"], optional = true }
+sha1 = { version = "0.10", optional = true }
+qrcode = { version = "0.14", default-features = false, features = ["svg"], optional = true }
 web-sys = { version = "0.3", features = ["Storage", "Window", "Document", "Element", "HtmlElement", "Blob", "Url", "HtmlAnchorElement", "Navigator", "Location", "MediaQueryList", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement", "HtmlImageElement", "HtmlCanvasElement", "CanvasRenderingContext2d", "HtmlFormElement", "History"], optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
@@ -31,5 +33,5 @@ js-sys = { version = "0.3", optional = true }
 
 [features]
 default = []
-server = ["dioxus/server", "dep:reqwest", "dep:bcrypt", "dep:dotenvy", "dep:tokio", "dep:axum", "dep:anyhow", "dep:hmac", "dep:sha2", "dep:hex", "dep:base64", "dep:md5", "dep:lettre", "dep:genpdf", "dep:surrealdb"]
+server = ["dioxus/server", "dep:reqwest", "dep:bcrypt", "dep:dotenvy", "dep:tokio", "dep:axum", "dep:anyhow", "dep:hmac", "dep:sha2", "dep:hex", "dep:base64", "dep:md5", "dep:lettre", "dep:genpdf", "dep:surrealdb", "dep:sha1", "dep:qrcode"]
 web = ["dioxus/web", "dep:web-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys", "dep:base64"]

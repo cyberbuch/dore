@@ -201,6 +201,11 @@ pub fn order_from_value(v: &Value) -> Option<Order> {
             .get("coupon_code")
             .and_then(|x| x.as_str())
             .map(|s| s.to_string()),
+        currency_code: v
+            .get("currency_code")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        fx_rate: v.get("fx_rate").and_then(|x| x.as_f64()),
         address: v.get("address").and_then(|x| {
             if x.is_null() {
                 None
@@ -620,13 +625,22 @@ pub async fn place_order(
     };
     let vies_name_sql = sq_opt(&vies_name);
 
+    // Валута на продажбата и дневен курс (с надценка за риск) — записът е в EUR.
+    let order_ccy = crate::server::fx::shop_currency()
+        .await
+        .unwrap_or_else(|_| "EUR".to_string());
+    let order_rate = crate::server::fx::sale_rate(&order_ccy)
+        .await
+        .unwrap_or(1.0);
+
     let mut script = format!(
         "LET $uid = {};\n\
          LET $lines = {};\n\
          LET $order = type::thing('{}');\n\
          CREATE {} SET code = {}, user_id = type::thing($uid), status = '{}', \
          total_cents = {}, discount_cents = {}, shipping_cents = {}, final_cents = {}, \
-         coupon_code = {}, address = {}, buyer = {}, vies_valid = {}, vies_name = {}, \
+         coupon_code = {}, currency_code = {}, fx_rate = {}, address = {}, buyer = {}, \
+         vies_valid = {}, vies_name = {}, \
          created_at = time::now(), terms_accepted_at = time::now();\n\
          FOR $line IN $lines {{\n\
              LET $pid = $line.id;\n\
@@ -673,6 +687,8 @@ pub async fn place_order(
             .as_ref()
             .map(|c| c.code.clone())
             .or_else(|| coupon_code.clone())),
+        sq_opt(&Some(order_ccy)),
+        crate::db_helpers::sq_f64(order_rate),
         address_sql,
         buyer_sql,
         vies_valid_sql,

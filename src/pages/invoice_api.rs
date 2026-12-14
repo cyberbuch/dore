@@ -279,6 +279,24 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
         } else {
             String::new()
         },
+        currency_code: order.currency_code.clone(),
+        fx_rate: order.fx_rate,
+        fx_rate_ecb: {
+            // Счетоводно отчитане — по ЕЦБ курс на деня (без надценка).
+            let ccy = order.currency_code.clone().unwrap_or_else(|| "EUR".to_string());
+            let d = order
+                .created_at
+                .as_deref()
+                .map(|d| d.chars().take(10).collect::<String>());
+            match d {
+                Some(d) if ccy != "EUR" => Some(crate::server::fx::rate_on(&ccy, &d).await),
+                _ => None,
+            }
+        },
+        fx_date: order
+            .created_at
+            .as_deref()
+            .map(|d| d.chars().take(10).collect()),
         lines: lines.clone(),
         total_net_cents: total_net,
         total_vat_cents: total_vat,
@@ -292,6 +310,7 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
          seller_name = {}, seller_eik = {}, seller_vat = {}, seller_address = {}, \
          buyer_type = {}, buyer_name = {}, buyer_company = {}, buyer_eik = {}, \
          buyer_vat = {}, buyer_address = {}, buyer_country = {}, note = {}, \
+         currency_code = {}, fx_rate = {}, fx_rate_ecb = {}, fx_date = {}, \
          lines = {}, total_net_cents = {}, \
          total_vat_cents = {}, total_gross_cents = {}, created_at = time::now()",
         sq(&order.id),
@@ -310,6 +329,16 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
         sq(&invoice.buyer_address),
         sq(&invoice.buyer_country),
         sq(&invoice.note),
+        sq(&invoice.currency_code.clone().unwrap_or_else(|| "EUR".to_string())),
+        crate::db_helpers::sq_f64(invoice.fx_rate.unwrap_or(1.0)),
+        match invoice.fx_rate_ecb {
+            Some(r) => crate::db_helpers::sq_f64(r),
+            None => "NONE".to_string(),
+        },
+        match &invoice.fx_date {
+            Some(d) => sq(d),
+            None => "NONE".to_string(),
+        },
         lines_json,
         total_net,
         total_vat,
@@ -365,6 +394,16 @@ fn invoice_from_value(v: &Value) -> Option<Invoice> {
             .unwrap_or("BG")
             .to_string(),
         note: v.get("note").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        currency_code: v
+            .get("currency_code")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
+        fx_rate: v.get("fx_rate").and_then(|x| x.as_f64()),
+        fx_rate_ecb: v.get("fx_rate_ecb").and_then(|x| x.as_f64()),
+        fx_date: v
+            .get("fx_date")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string()),
         lines: v
             .get("lines")
             .and_then(|x| serde_json::from_value(x.clone()).ok())

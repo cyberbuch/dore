@@ -536,6 +536,10 @@ pub struct Order {
     pub shipping_cents: i64,
     pub final_cents: i64,
     pub coupon_code: Option<String>,
+    /// Валута на продажбата (ROADMAP 2.8) — записът е в EUR, това е display.
+    pub currency_code: Option<String>,
+    /// Курс към EUR на деня на поръчката (1.0 за EUR).
+    pub fx_rate: Option<f64>,
     pub address: Option<AddressSnapshot>,
     /// Данни за фактура (само за юридически лица).
     pub buyer: Option<BuyerInfo>,
@@ -732,6 +736,11 @@ pub struct Invoice {
     pub buyer_country: String,
     /// Долна бележка на фактурата (напр. обратно начисляне на ДДС).
     pub note: String,
+    /// Валута на фактурата, продажeн курс и ЕЦБ курс за счетоводно отчитане.
+    pub currency_code: Option<String>,
+    pub fx_rate: Option<f64>,
+    pub fx_rate_ecb: Option<f64>,
+    pub fx_date: Option<String>,
     pub lines: Vec<InvoiceLine>,
     pub total_net_cents: i64,
     pub total_vat_cents: i64,

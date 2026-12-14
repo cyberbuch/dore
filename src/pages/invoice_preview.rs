@@ -3,6 +3,22 @@ use crate::i18n::{self, tr};
 use crate::pages::invoice_api::get_invoice;
 use dioxus::prelude::*;
 
+/// Данни за валутния блок на фактурата: (валута, курс, дата, сума в евро).
+fn fx_block(inv: &crate::models::Invoice) -> Option<(String, String, String, String)> {
+    let ccy = inv.currency_code.as_deref().unwrap_or("EUR");
+    if ccy == "EUR" {
+        return None;
+    }
+    let ecb = inv.fx_rate_ecb.or(inv.fx_rate).unwrap_or(1.0);
+    let date = inv.fx_date.clone().unwrap_or_default();
+    let eur = crate::models::format_money(
+        crate::models::from_cents(inv.total_gross_cents),
+        crate::i18n::locale(),
+    );
+    let rate_str = format!("{:.4}", ecb);
+    Some((ccy.to_string(), rate_str, date, eur))
+}
+
 #[component]
 pub fn InvoicePreview(id: String) -> Element {
     i18n::subscribe();
@@ -129,6 +145,20 @@ pub fn InvoicePreview(id: String) -> Element {
                         div { class: "summary-row summary-total",
                             span { {i18n::t("invoice.gross")} }
                             span { "{i18n::money(crate::models::from_cents(inv.total_gross_cents))}" }
+                        }
+                    }
+
+                    // Чужда валута: след общата сума — ЕЦБ курс и сума в евро
+                    // (задължение по данъчното законодателство, счетоводно).
+                    if let Some((ccy, ecb_rate, fx_date, eur_gross)) = fx_block(inv) {
+                        div { class: "doc-fx", style: "margin-top: 10px; text-align: right;",
+                            p { class: "muted small",
+                                {i18n::t("invoice.fx_rate")} ": 1 EUR = " "{ecb_rate}" " " "{ccy}"
+                                " (" {i18n::t("invoice.fx_ecb")} ", " "{fx_date}" ")"
+                            }
+                            p { class: "muted small",
+                                {i18n::t("invoice.fx_eur")} ": " "{eur_gross}"
+                            }
                         }
                     }
 

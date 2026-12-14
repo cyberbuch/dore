@@ -42,6 +42,28 @@ pub fn locale() -> Locale {
     *LOCALE.peek()
 }
 
+/// Валута на продажбата и курс към EUR (ROADMAP 2.8). Записите са в EUR;
+/// това е само показване — при EUR курсът е 1.0.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ShopFx {
+    pub currency: String,
+    pub rate: f64,
+}
+
+pub static SHOP_FX: GlobalSignal<ShopFx> = Signal::global(|| ShopFx {
+    currency: "EUR".to_string(),
+    rate: 1.0,
+});
+
+pub fn shop_fx() -> ShopFx {
+    // read() (не peek) — регистрира абонамент, за да се прерисува при смяна.
+    SHOP_FX.read().clone()
+}
+
+pub fn set_shop_fx(fx: ShopFx) {
+    *SHOP_FX.write() = fx;
+}
+
 /// Регистрира компонента като абонат на езика — извиква се в тялото на
 /// компонент, който чертае преведен текст, за да се прерисува при смяна.
 pub fn subscribe() {
@@ -84,7 +106,19 @@ fn embedded_key(message: &str) -> Option<&'static str> {
 
 /// Форматира сума в евро според текущия език (за използване в компоненти).
 pub fn money(amount: f64) -> String {
-    crate::models::format_money(amount, locale())
+    let fx = shop_fx();
+    if fx.currency == "EUR" {
+        crate::models::format_money(amount, locale())
+    } else {
+        // Продажна валута: сумата в евро × дневния курс.
+        let converted = amount * fx.rate;
+        let raw = format!("{:.2}", converted);
+        let formatted = match locale() {
+            Locale::Bg => raw.replace('.', ","),
+            Locale::En => raw,
+        };
+        format!("{} {}", formatted, fx.currency)
+    }
 }
 
 pub fn set_locale(loc: Locale) {

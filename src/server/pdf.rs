@@ -59,6 +59,17 @@ fn render(doc: Document) -> Result<Vec<u8>, String> {
 
 /// A4 фактура от издаден invoice запис.
 pub fn invoice_pdf(inv: &Invoice) -> Result<Vec<u8>, String> {
+    // Чужда валута: сумите се показват по продажния курс, а долу — ЕЦБ
+    // курсът и еквивалентът в евро (счетоводно отчитане).
+    let ccy = inv.currency_code.clone().unwrap_or_else(|| "EUR".to_string());
+    let rate = inv.fx_rate.unwrap_or(1.0);
+    let money_c = |cents: i64| -> String {
+        if ccy == "EUR" {
+            money(cents)
+        } else {
+            format!("{:.2} {}", crate::models::from_cents(cents) * rate, ccy)
+        }
+    };
     let mut doc = new_doc(210.0, 297.0, 12.0);
     doc.set_title(format!("Фактура {}", inv.number));
 
@@ -119,9 +130,9 @@ pub fn invoice_pdf(inv: &Invoice) -> Result<Vec<u8>, String> {
             .push_row(vec![
                 cell(&l.name, 9, false, Alignment::Left),
                 cell(format!("{}", l.quantity), 9, false, Alignment::Right),
-                cell(money(l.unit_net_cents), 9, false, Alignment::Right),
+                cell(money_c(l.unit_net_cents), 9, false, Alignment::Right),
                 cell(format!("{:.0}", l.vat_rate), 9, false, Alignment::Right),
-                cell(money(l.gross_cents), 9, false, Alignment::Right),
+                cell(money_c(l.gross_cents), 9, false, Alignment::Right),
             ])
             .map_err(|e| e.to_string())?;
     }
@@ -129,9 +140,28 @@ pub fn invoice_pdf(inv: &Invoice) -> Result<Vec<u8>, String> {
     doc.push(genpdf::elements::Break::new(6.0));
 
     let mut totals = genpdf::elements::LinearLayout::vertical();
-    totals.push(para(format!("Общо (нето): {}", money(inv.total_net_cents)), 10, false, Alignment::Right));
-    totals.push(para(format!("ДДС: {}", money(inv.total_vat_cents)), 10, false, Alignment::Right));
-    totals.push(para(format!("ОБЩО ЗА ПЛАЩАНЕ: {}", money(inv.total_gross_cents)), 12, true, Alignment::Right));
+    totals.push(para(format!("Общо (нето): {}", money_c(inv.total_net_cents)), 10, false, Alignment::Right));
+    totals.push(para(format!("ДДС: {}", money_c(inv.total_vat_cents)), 10, false, Alignment::Right));
+    totals.push(para(format!("ОБЩО ЗА ПЛАЩАНЕ: {}", money_c(inv.total_gross_cents)), 12, true, Alignment::Right));
+    if ccy != "EUR" {
+        totals.push(para(
+            format!(
+                "Курс (ЕЦБ, {}): 1 EUR = {:.4} {}",
+                inv.fx_date.clone().unwrap_or_default(),
+                inv.fx_rate_ecb.or(inv.fx_rate).unwrap_or(1.0),
+                ccy
+            ),
+            9,
+            false,
+            Alignment::Right,
+        ));
+        totals.push(para(
+            format!("Сума в евро: {}", money(inv.total_gross_cents)),
+            9,
+            false,
+            Alignment::Right,
+        ));
+    }
     doc.push(totals);
 
     if !inv.note.is_empty() {

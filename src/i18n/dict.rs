@@ -909,6 +909,19 @@ translations! {
     "admin.warehouses.no_variant" => { bg: "без вариант", en: "no variant" },
     "admin.warehouses.levels" => { bg: "Наличности по складове", en: "Stock levels" },
     "admin.warehouses.recent" => { bg: "Последни трансфери", en: "Recent transfers" },
+    "admin.fx.title" => { bg: "Валута на продажбата", en: "Sales currency" },
+    "admin.fx.hint" => {
+        bg: "Записите са в евро; витрината показва избраната валута по дневния ЕЦБ курс. Надценката покрива валутния риск (комерсиален курс).",
+        en: "Records are in euro; the storefront shows the chosen currency at the daily ECB rate. The markup covers currency risk (commercial rate)."
+    },
+    "admin.fx.currency" => { bg: "Валута", en: "Currency" },
+    "admin.fx.markup" => { bg: "Надценка за риск (%)", en: "Risk markup (%)" },
+    "admin.fx.rate_now" => { bg: "Текущ продажeн курс (1 EUR)", en: "Current sale rate (1 EUR)" },
+    "admin.fx.import" => { bg: "Зареди ЕЦБ курсове", en: "Load ECB rates" },
+    "admin.fx.import_done" => { bg: "Заредени курсове", en: "Rates loaded" },
+    "invoice.fx_rate" => { bg: "Курс", en: "Rate" },
+    "invoice.fx_ecb" => { bg: "ЕЦБ", en: "ECB" },
+    "invoice.fx_eur" => { bg: "Сума в евро", en: "Amount in euro" },
     "nap.title" => {
         bg: "НАП одиторски файл (Наредба Н-18)",
         en: "NAP audit file (Ordinance N-18)"

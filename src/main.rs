@@ -128,6 +128,13 @@ fn App() -> Element {
             i18n::init_from_storage();
             cart::init_from_storage();
 
+            // Валута на продажбата и дневен ЕЦБ курс (ROADMAP 2.8).
+            spawn(async move {
+                if let Ok(fx) = crate::pages::fx_api::get_shop_fx().await {
+                    i18n::set_shop_fx(fx);
+                }
+            });
+
             if let Some(window) = web_sys::window() {
                 if let Ok(Some(storage)) = window.local_storage() {
                     if let Ok(Some(token)) = storage.get_item("doshop_token") {
@@ -274,6 +281,18 @@ async fn ensure_server_init() {
                 Ok(n) if n > 0 => tracing::info!("marketing: queued {} birthday greeting(s)", n),
                 Ok(_) => {}
                 Err(e) => tracing::warn!("marketing birthday error: {}", e),
+            }
+        }
+    });
+
+    // Валутни курсове — дневен импорт от ЕЦБ, ако свеж.
+    tokio::spawn(async {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+        loop {
+            tick.tick().await;
+            match server::fx::ensure_daily_rates().await {
+                Ok(()) => {}
+                Err(e) => tracing::warn!("fx: daily rates error: {}", e),
             }
         }
     });

@@ -43,7 +43,7 @@
 |---|--------|---------|--------|
 | 2.1 ✅ | Фасетно търсене + autosuggest (цена, категория, атрибути/варианти) | SurrealDB full-text индекси или отделна заявка с фасети | ✅ DONE |
 | 2.2 ✅ | Изходящи **webhooks** (order.created/paid/shipped/cancelled) + **публичен REST API** с API ключове | за ERP/склад; ключовете в админ настройките | ✅ DONE |
-| 2.3 | Email маркетинг: abandoned cart (имейл след 1ч), newsletter, birthdays | чрез съществуващата опашка `notifier` + SMTP | M |
+| 2.3 ✅ | Email маркетинг: abandoned cart (имейл след 1ч), newsletter, birthdays | чрез съществуващата опашка `notifier` + SMTP | ✅ DONE |
 | 2.4 | SMS известия при статус на доставка (Speedy/Econt го поддържат) + push | плъгин `sms` | S |
 | 2.5 | **Роли в админ** (admin/editor/stock) + audit log на действията | разширение на `guard.rs`, таблица `admin_action` | M |
 | 2.6 | Мулти-склад (MSI): таблица складове, резервации per склад, трансфер | като Magento MSI, но опростено | L |

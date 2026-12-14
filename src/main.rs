@@ -245,6 +245,32 @@ async fn ensure_server_init() {
             }
         }
     });
+
+    // Email маркетинг (ROADMAP 2.3): напомняне за изоставени колички.
+    tokio::spawn(async {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(600));
+        loop {
+            tick.tick().await;
+            match server::marketing::check_abandoned_carts().await {
+                Ok(n) if n > 0 => tracing::info!("marketing: queued {} cart reminder(s)", n),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("marketing cart reminder error: {}", e),
+            }
+        }
+    });
+
+    // Рождени дни — проверка на всеки час (дедупликация чрез опашката).
+    tokio::spawn(async {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+        loop {
+            tick.tick().await;
+            match server::marketing::check_birthdays().await {
+                Ok(n) if n > 0 => tracing::info!("marketing: queued {} birthday greeting(s)", n),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("marketing birthday error: {}", e),
+            }
+        }
+    });
 }
 
 fn main() {

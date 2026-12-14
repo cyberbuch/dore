@@ -1,6 +1,7 @@
 #![cfg(feature = "server")]
 
 pub mod guard;
+pub mod marketing;
 pub mod notifier;
 pub mod pdf;
 pub mod r2;

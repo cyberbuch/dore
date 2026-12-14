@@ -172,6 +172,14 @@ pub fn build_email(event_type: &str, payload: &Value) -> (String, String) {
         crate::models::EVENT_ORDER_CREATED => format!("DoShop: поръчка {} е приета", code),
         crate::models::EVENT_ORDER_PAID => format!("DoShop: поръчка {} е платена", code),
         crate::models::EVENT_ORDER_CANCELLED => format!("DoShop: поръчка {} е анулирана", code),
+        crate::models::EVENT_CART_REMINDER => "DoShop: изоставихте нещо в количката си".to_string(),
+        crate::models::EVENT_NEWSLETTER => payload
+            .get("subject")
+            .and_then(|x| x.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "DoShop: новини от магазина".to_string()),
+        crate::models::EVENT_BIRTHDAY => "DoShop: честит рожден ден!".to_string(),
         other => format!("DoShop: {}", other),
     };
     let body = match event_type {
@@ -186,6 +194,23 @@ pub fn build_email(event_type: &str, payload: &Value) -> (String, String) {
         crate::models::EVENT_ORDER_CANCELLED => format!(
             "Здравейте,\n\nПоръчка {} е анулирана.\n\nАко имате въпроси, свържете се с нас.\n",
             code
+        ),
+        crate::models::EVENT_CART_REMINDER => format!(
+            "Здравейте,\n\nКоличката ви все още чака — имате {} артикула в нея.\n\n\
+             Върнете се, за да довършите поръчката си: {}\n",
+            payload.get("items").and_then(|x| x.as_i64()).unwrap_or(0),
+            payload.get("url").and_then(|x| x.as_str()).unwrap_or("")
+        ),
+        crate::models::EVENT_NEWSLETTER => payload
+            .get("body")
+            .and_then(|x| x.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "Новини от DoShop.\n".to_string()),
+        crate::models::EVENT_BIRTHDAY => format!(
+            "Здравейте {},\n\nЧестит рожден ден! Бъдете здрави и усмихнати.\n\n\
+             Благодарим, че сте с нас — екипът на DoShop.\n",
+            payload.get("name").and_then(|x| x.as_str()).unwrap_or("")
         ),
         other => format!("Събитие: {}\n", other),
     };
@@ -356,5 +381,25 @@ mod tests {
         let (subject, body) = build_email("weird_event", &payload());
         assert!(subject.contains("weird_event"));
         assert!(!body.is_empty());
+    }
+
+    #[test]
+    fn build_email_marketing_events() {
+        use crate::models::{EVENT_BIRTHDAY, EVENT_CART_REMINDER, EVENT_NEWSLETTER};
+
+        let cart = serde_json::json!({"items": 3, "url": "http://shop/cart"});
+        let (subject, body) = build_email(EVENT_CART_REMINDER, &cart);
+        assert!(subject.contains("количката"), "тема за количка");
+        assert!(body.contains("3") && body.contains("http://shop/cart"), "тяло за количка");
+
+        let news = serde_json::json!({"subject": "Ново в магазина", "body": "Ела да видиш."});
+        let (subject, body) = build_email(EVENT_NEWSLETTER, &news);
+        assert_eq!(subject, "Ново в магазина");
+        assert_eq!(body, "Ела да видиш.");
+
+        let bday = serde_json::json!({"name": "Иван"});
+        let (subject, body) = build_email(EVENT_BIRTHDAY, &bday);
+        assert!(subject.contains("рожден"), "тема за рожден ден");
+        assert!(body.contains("Иван"), "обръщение по име");
     }
 }

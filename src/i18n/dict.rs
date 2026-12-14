@@ -672,6 +672,15 @@ translations! {
     },
     "admin.integrations.wh_test" => { bg: "Тест", en: "Test" },
     "admin.integrations.wh_deleted" => { bg: "Webhook-ът е изтрит.", en: "Webhook deleted." },
+    "admin.marketing.title" => { bg: "Email маркетинг", en: "Email marketing" },
+    "admin.marketing.hint" => {
+        bg: "Newsletter до всички активни потребители — тези, изключили събитието в „Известия“, не го получават.",
+        en: "Newsletter to all active users — those who disabled the event in Notifications will not receive it."
+    },
+    "admin.marketing.subject" => { bg: "Тема", en: "Subject" },
+    "admin.marketing.body" => { bg: "Съобщение", en: "Message" },
+    "admin.marketing.send" => { bg: "Изпрати до всички", en: "Send to all" },
+    "admin.marketing.sent" => { bg: "Обработени получатели", en: "Recipients processed" },
     "err.too_many_items" => { bg: "Твърде много избрани елементи.", en: "Too many selected items." },
     "err.csv_empty" => { bg: "CSV файлът е празен.", en: "The CSV file is empty." },
     "err.csv_header" => { bg: "Липсва заглавен ред с code,name в CSV.", en: "CSV header must contain code,name." },
@@ -870,6 +879,9 @@ translations! {
     "notifications.event_created" => { bg: "Поръчката е приета", en: "Order placed" },
     "notifications.event_paid" => { bg: "Поръчката е платена", en: "Order paid" },
     "notifications.event_cancelled" => { bg: "Поръчката е анулирана", en: "Order cancelled" },
+    "notifications.event_cart_reminder" => { bg: "Напомняне за количка", en: "Cart reminder" },
+    "notifications.event_newsletter" => { bg: "Новини от магазина", en: "Newsletter" },
+    "notifications.event_birthday" => { bg: "Рожден ден", en: "Birthday" },
     "err.smtp_not_configured" => {
         bg: "SMTP не е конфигуриран — писмата се записват само в лога.",
         en: "SMTP is not configured — messages are logged only."
@@ -1109,6 +1121,12 @@ translations! {
 
     // Профил / адреси / желания
     "profile.title" => { bg: "Моят профил", en: "My profile" },
+    "profile.birthday_title" => { bg: "Рожден ден", en: "Birthday" },
+    "profile.birthday_hint" => {
+        bg: "Ще ви поздравим на този ден. Можете да го пропуснете.",
+        en: "We will greet you on that day. You can leave it empty."
+    },
+    "profile.birthday" => { bg: "Рожден ден", en: "Birthday" },
     "profile.password_title" => { bg: "Смяна на паролата", en: "Change password" },
     "profile.current_password" => { bg: "Текуща парола", en: "Current password" },
     "profile.new_password" => { bg: "Нова парола", en: "New password" },

@@ -11,6 +11,7 @@ pub mod invoice_api;
 pub mod invoice_preview;
 pub mod legal;
 pub mod login;
+pub mod marketing_api;
 pub mod nap_api;
 pub mod notification_api;
 pub mod nap_xml;

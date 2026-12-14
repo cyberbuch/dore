@@ -19,6 +19,8 @@ pub struct User {
     /// true при seed-нат админ с произволна/дефолтна парола — UI-то налага
     /// смяна преди да продължи.
     pub must_change_password: bool,
+    /// Рожден ден (YYYY-MM-DD) — за поздравително писмо (ROADMAP 2.3).
+    pub birthday: Option<String>,
     #[serde(skip_serializing)]
     pub password_hash: Option<String>,
 }
@@ -696,6 +698,9 @@ pub fn vat_split(gross_cents: i64, rate: f64) -> (i64, i64) {
 pub const EVENT_ORDER_CREATED: &str = "order_created";
 pub const EVENT_ORDER_PAID: &str = "order_paid";
 pub const EVENT_ORDER_CANCELLED: &str = "order_cancelled";
+pub const EVENT_CART_REMINDER: &str = "cart_reminder";
+pub const EVENT_NEWSLETTER: &str = "newsletter";
+pub const EVENT_BIRTHDAY: &str = "birthday";
 pub const CHANNEL_EMAIL: &str = "email";
 pub const CHANNEL_LOG: &str = "log";
 
@@ -704,6 +709,9 @@ pub const ALL_EVENTS: &[(&str, &str)] = &[
     (EVENT_ORDER_CREATED, "notifications.event_created"),
     (EVENT_ORDER_PAID, "notifications.event_paid"),
     (EVENT_ORDER_CANCELLED, "notifications.event_cancelled"),
+    (EVENT_CART_REMINDER, "notifications.event_cart_reminder"),
+    (EVENT_NEWSLETTER, "notifications.event_newsletter"),
+    (EVENT_BIRTHDAY, "notifications.event_birthday"),
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

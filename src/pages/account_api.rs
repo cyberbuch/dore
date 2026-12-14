@@ -494,3 +494,39 @@ pub async fn toggle_wishlist(token: String, product_id: String) -> Result<bool, 
         Ok(false)
     }
 }
+
+/// Записва рожден ден (YYYY-MM-DD) за профила — за поздравително писмо.
+/// Празен низ изчиства полето.
+#[server]
+pub async fn save_birthday(token: String, birthday: String) -> Result<(), ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    let user = crate::server::guard::require_user(&token).await?;
+    let uid = user.id.ok_or_else(|| ServerFnError::new("err.user_not_found"))?;
+    let b = birthday.trim().to_string();
+    if !b.is_empty() {
+        let valid = b.len() == 10
+            && b.chars().enumerate().all(|(i, c)| match i {
+                4 | 7 => c == '-',
+                _ => c.is_ascii_digit(),
+            })
+            && b.as_str() >= "1900-01-01";
+        if !valid {
+            return Err(ServerFnError::new("err.validation"));
+        }
+    }
+    let value_sql = if b.is_empty() {
+        "NONE".to_string()
+    } else {
+        sq(&b)
+    };
+    query(&format!(
+        "UPDATE user SET birthday = {} WHERE id = type::thing({})",
+        value_sql,
+        sq(&uid)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(())
+}

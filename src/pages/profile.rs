@@ -31,6 +31,7 @@ pub fn Profile() -> Element {
             div { class: "profile-main",
                 ChangePasswordCard {}
                 AddressesCard {}
+                BirthdayCard {}
             }
             aside { class: "profile-side",
                 WishlistCard {}
@@ -304,6 +305,59 @@ fn AddressesCard() -> Element {
                     },
                     on_cancel: move |_| delete_id.set(None),
                 }
+            }
+        }
+    }
+}
+
+/// Рожден ден за поздравително писмо (ROADMAP 2.3).
+#[component]
+fn BirthdayCard() -> Element {
+    i18n::subscribe();
+    let mut birthday = use_signal(|| {
+        crate::auth::CURRENT_USER
+            .peek()
+            .as_ref()
+            .and_then(|u| u.birthday.clone())
+            .unwrap_or_default()
+    });
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(|| None::<String>);
+    let mut saved = use_signal(|| false);
+
+    rsx! {
+        div { class: "card",
+            h2 { class: "card-title", {i18n::t("profile.birthday_title")} }
+            p { class: "hint", {i18n::t("profile.birthday_hint")} }
+            if let Some(err) = error().as_ref() {
+                Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+            }
+            if saved() {
+                Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
+            }
+            div { class: "form-group",
+                label { class: "label", {i18n::t("profile.birthday")} }
+                input {
+                    class: "input",
+                    r#type: "date",
+                    value: "{birthday}",
+                    oninput: move |e| birthday.set(e.value()),
+                }
+            }
+            Button {
+                text: i18n::t("common.save").to_string(),
+                disabled: Some(busy()),
+                onclick: move |_| {
+                    let b = birthday();
+                    let token = crate::auth::sess_token();
+                    busy.set(true);
+                    spawn(async move {
+                        match crate::pages::account_api::save_birthday(token, b).await {
+                            Ok(_) => { busy.set(false); saved.set(true); error.set(None); }
+                            Err(e) => { busy.set(false); error.set(Some(tr(&e.to_string()))); }
+                        }
+                    });
+                },
             }
         }
     }

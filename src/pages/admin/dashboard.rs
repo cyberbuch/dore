@@ -11,7 +11,7 @@ pub fn AdminDashboard() -> Element {
     crate::auth::subscribe_user();
 
     let user = crate::auth::CURRENT_USER.peek().clone();
-    if user.as_ref().map(|u| u.role.as_str()) != Some(crate::models::ROLE_ADMIN) {
+    if !user.as_ref().map(|u| crate::models::has_perm(&u.role, "dashboard")).unwrap_or(false) {
         return rsx! { div { class: "empty-state", h2 { {i18n::t("err.forbidden")} } } };
     }
 

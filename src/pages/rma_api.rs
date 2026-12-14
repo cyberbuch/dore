@@ -271,7 +271,7 @@ pub async fn admin_list_rmas(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let where_sql = match filter.as_deref() {
         Some(f) if !f.is_empty() && f != "all" => format!("WHERE status = {}", sq(f)),
         _ => String::new(),
@@ -332,7 +332,7 @@ pub async fn admin_set_rma_status(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let allowed = match status.as_str() {
         RMA_APPROVED | RMA_REJECTED => true, // от requested
         RMA_RECEIVED => true,                // от approved
@@ -358,7 +358,7 @@ pub async fn admin_refund_rma(token: String, rma_id: String) -> Result<Rma, Serv
     use crate::db::query;
     use crate::db_helpers::{sq, sq_opt};
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let rows = query(&format!(
         "SELECT * FROM ONLY type::thing({})",
         sq(&rma_id)

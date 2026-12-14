@@ -868,6 +868,15 @@ translations! {
         en: "All products have sufficient stock."
     },
     "admin.nav.nap" => { bg: "НАП файл", en: "NAP file" },
+    "admin.nav.audit" => { bg: "Действия", en: "Audit log" },
+    "admin.audit.title" => { bg: "Действия в админката", en: "Admin actions" },
+    "admin.audit.hint" => {
+        bg: "Кой какво е променил в админката — нови роли, настройки, ключове.",
+        en: "Who changed what in the admin area — roles, settings, keys."
+    },
+    "admin.audit.action" => { bg: "Действие", en: "Action" },
+    "admin.audit.target" => { bg: "Цел", en: "Target" },
+    "admin.audit.details" => { bg: "Детайли", en: "Details" },
     "nap.title" => {
         bg: "НАП одиторски файл (Наредба Н-18)",
         en: "NAP audit file (Ordinance N-18)"

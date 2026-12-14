@@ -55,7 +55,7 @@ pub async fn order_document_pdf(
 
 #[server]
 pub async fn admin_labels_pdf(token: String, order_ids: Vec<String>) -> Result<String, ServerFnError> {
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     if order_ids.is_empty() || order_ids.len() > 100 {
         return Err(ServerFnError::new("err.pdf_labels_invalid"));
     }

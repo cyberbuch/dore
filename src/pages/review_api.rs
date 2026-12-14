@@ -340,7 +340,7 @@ pub async fn admin_list_reviews(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "content").await?;
 
     let where_sql = match filter.as_deref() {
         Some("pending") => "WHERE approved = false".to_string(),
@@ -456,7 +456,7 @@ pub async fn admin_set_review_approved(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "content").await?;
     let rows = query(&format!(
         "UPDATE review SET approved = {} WHERE id = type::thing({}) RETURN AFTER",
         approved,

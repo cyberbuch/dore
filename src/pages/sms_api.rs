@@ -82,6 +82,7 @@ pub async fn save_sms_settings(token: String, s: SmsSettings) -> Result<(), Serv
         upsert_setting("sms_sender", s.sender.trim()),
     ];
     transaction(statements).await.map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "settings.sms", "", "").await;
     Ok(())
 }
 

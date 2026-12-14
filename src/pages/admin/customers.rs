@@ -2,7 +2,7 @@ use crate::components::common::{Alert, ConfirmModal};
 use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
-use crate::pages::admin_api::{admin_list_customers, admin_set_user_active, CustomerRow};
+use crate::pages::admin_api::{admin_list_customers, admin_set_user_active, set_user_role, CustomerRow};
 use dioxus::prelude::*;
 
 #[component]
@@ -11,7 +11,7 @@ pub fn AdminCustomers() -> Element {
     crate::auth::subscribe_user();
 
     let user = crate::auth::CURRENT_USER.peek().clone();
-    if user.as_ref().map(|u| u.role.as_str()) != Some(ROLE_ADMIN) {
+    if !user.as_ref().map(|u| crate::models::has_perm(&u.role, "customers")).unwrap_or(false) {
         return rsx! { div { class: "empty-state", h2 { {i18n::t("err.forbidden")} } } };
     }
 
@@ -79,6 +79,15 @@ pub fn AdminCustomers() -> Element {
                                             key: "{c.id}",
                                             row: c.clone(),
                                             on_toggle: move |(id, active)| confirm.set(Some((id, active))),
+                                            on_role: move |(id, role)| {
+                                                let token = crate::auth::sess_token();
+                                                spawn(async move {
+                                                    match set_user_role(token, id, role).await {
+                                                        Ok(()) => { tick += 1; }
+                                                        Err(e) => error.set(Some(tr(&e.to_string()))),
+                                                    }
+                                                });
+                                            },
                                         }
                                     }
                                 }
@@ -132,6 +141,7 @@ pub fn AdminCustomers() -> Element {
 fn CustomerTableRow(
     row: CustomerRow,
     on_toggle: EventHandler<(String, bool)>,
+    on_role: EventHandler<(String, String)>,
 ) -> Element {
     i18n::subscribe();
     let role_badge = if row.role == ROLE_ADMIN {
@@ -141,11 +151,34 @@ fn CustomerTableRow(
     } else {
         "badge badge-success"
     };
+    let can_edit_role = crate::auth::CURRENT_USER
+        .peek()
+        .as_ref()
+        .map(|u| u.role == ROLE_ADMIN)
+        .unwrap_or(false)
+        && row.role != crate::models::ROLE_GUEST;
+    let role_row_id = row.id.clone();
+    let toggle_row_id = row.id.clone();
     rsx! {
         tr {
             td { "{row.email}" }
             td { {row.name.clone().unwrap_or_default()} }
-            td { span { class: "{role_badge}", "{row.role}" } }
+            td {
+                if can_edit_role {
+                    select {
+                        class: "input",
+                        style: "max-width: 120px;",
+                        value: "{row.role}",
+                        onchange: move |e| on_role.call((role_row_id.clone(), e.value())),
+                        option { value: "user", "user" }
+                        option { value: "editor", "editor" }
+                        option { value: "stock", "stock" }
+                        option { value: "admin", "admin" }
+                    }
+                } else {
+                    span { class: "{role_badge}", "{row.role}" }
+                }
+            }
             td {
                 if row.is_active {
                     span { class: "badge badge-success", {i18n::t("common.yes")} }
@@ -162,7 +195,7 @@ fn CustomerTableRow(
             td {
                 button {
                     class: if row.is_active { "btn btn-danger btn-sm" } else { "btn btn-secondary btn-sm" },
-                    onclick: move |_| on_toggle.call((row.id.clone(), !row.is_active)),
+                    onclick: move |_| on_toggle.call((toggle_row_id.clone(), !row.is_active)),
                     if row.is_active { {i18n::t("admin.customers.ban")} } else { {i18n::t("admin.customers.activate")} }
                 }
             }

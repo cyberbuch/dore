@@ -27,6 +27,7 @@ mod payments;
 use pages::cart_page::CartPage;
 use pages::checkout::Checkout;
 use pages::admin::categories::AdminCategories;
+use pages::admin::audit::AdminAudit;
 use pages::admin::coupons::AdminCoupons;
 use pages::admin::customers::AdminCustomers;
 use pages::admin::dashboard::AdminDashboard;
@@ -98,6 +99,8 @@ pub enum Route {
     AdminSettings {},
     #[route("/admin/nap")]
     AdminNap {},
+    #[route("/admin/audit")]
+    AdminAudit {},
     #[end_layout]
     #[route("/login")]
     Login {},

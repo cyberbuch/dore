@@ -7,19 +7,40 @@ pub fn AdminNav() -> Element {
     i18n::subscribe();
     let route = use_route::<Route>();
     let current = route.to_string();
+    let role = crate::auth::CURRENT_USER
+        .peek()
+        .as_ref()
+        .map(|u| u.role.clone())
+        .unwrap_or_default();
+    let perm = |p: &str| crate::models::has_perm(&role, p);
 
     rsx! {
         nav { class: "admin-nav",
-            AdminLink { to: "/admin", label: i18n::t("admin.nav.dashboard"), current: current.clone() }
-            AdminLink { to: "/admin/products", label: i18n::t("admin.nav.products"), current: current.clone() }
-            AdminLink { to: "/admin/categories", label: i18n::t("admin.nav.categories"), current: current.clone() }
-            AdminLink { to: "/admin/coupons", label: i18n::t("admin.nav.coupons"), current: current.clone() }
-            AdminLink { to: "/admin/orders", label: i18n::t("admin.nav.orders"), current: current.clone() }
-            AdminLink { to: "/admin/customers", label: i18n::t("admin.nav.customers"), current: current.clone() }
-            AdminLink { to: "/admin/reviews", label: i18n::t("admin.nav.reviews"), current: current.clone() }
-            AdminLink { to: "/admin/rmas", label: i18n::t("admin.nav.rmas"), current: current.clone() }
-            AdminLink { to: "/admin/settings", label: i18n::t("admin.nav.settings"), current: current.clone() }
-            AdminLink { to: "/admin/nap", label: i18n::t("admin.nav.nap"), current: current.clone() }
+            if perm("dashboard") {
+                AdminLink { to: "/admin", label: i18n::t("admin.nav.dashboard"), current: current.clone() }
+            }
+            if perm("catalog") {
+                AdminLink { to: "/admin/products", label: i18n::t("admin.nav.products"), current: current.clone() }
+                AdminLink { to: "/admin/categories", label: i18n::t("admin.nav.categories"), current: current.clone() }
+                AdminLink { to: "/admin/coupons", label: i18n::t("admin.nav.coupons"), current: current.clone() }
+            }
+            if perm("orders") {
+                AdminLink { to: "/admin/orders", label: i18n::t("admin.nav.orders"), current: current.clone() }
+                AdminLink { to: "/admin/rmas", label: i18n::t("admin.nav.rmas"), current: current.clone() }
+            }
+            if perm("customers") {
+                AdminLink { to: "/admin/customers", label: i18n::t("admin.nav.customers"), current: current.clone() }
+            }
+            if perm("content") {
+                AdminLink { to: "/admin/reviews", label: i18n::t("admin.nav.reviews"), current: current.clone() }
+            }
+            if perm("settings") {
+                AdminLink { to: "/admin/settings", label: i18n::t("admin.nav.settings"), current: current.clone() }
+                AdminLink { to: "/admin/nap", label: i18n::t("admin.nav.nap"), current: current.clone() }
+            }
+            if role == crate::models::ROLE_ADMIN {
+                AdminLink { to: "/admin/audit", label: i18n::t("admin.nav.audit"), current: current.clone() }
+            }
         }
     }
 }

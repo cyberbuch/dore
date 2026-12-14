@@ -1,3 +1,4 @@
+pub mod audit;
 pub mod categories;
 pub mod dashboard;
 pub mod coupons;

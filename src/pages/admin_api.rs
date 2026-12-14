@@ -40,7 +40,7 @@ pub async fn admin_list_products(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
 
     let count_rows = query("SELECT count() FROM product GROUP ALL")
         .await
@@ -140,7 +140,7 @@ pub async fn save_product(
     use crate::db::query;
     use crate::db_helpers::{sq, sq_opt};
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
 
     if name.trim().is_empty() || price_cents <= 0 {
         return Err(ServerFnError::new("err.validation"));
@@ -279,7 +279,7 @@ pub async fn list_variants(
 ) -> Result<Vec<crate::models::ProductVariant>, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::sq;
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     let rows = query(&format!(
         "SELECT * FROM variant WHERE product_id = type::thing({}) ORDER BY name ASC",
         sq(&product_id)
@@ -314,10 +314,11 @@ pub async fn delete_product(token: String, id: String) -> Result<(), ServerFnErr
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     query(&format!("DELETE product WHERE id = type::thing({})", sq(&id)))
         .await
         .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "product.delete", &id, "").await;
     Ok(())
 }
 
@@ -330,7 +331,7 @@ pub async fn add_product_stock(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     if quantity <= 0 {
         return Err(ServerFnError::new("err.validation"));
     }
@@ -359,7 +360,7 @@ pub async fn save_category(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     if name.trim().is_empty() || slug.trim().is_empty() {
         return Err(ServerFnError::new("err.validation"));
     }
@@ -403,7 +404,7 @@ pub async fn delete_category(token: String, id: String) -> Result<(), ServerFnEr
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     query(&format!("DELETE category WHERE id = type::thing({})", sq(&id)))
         .await
         .map_err(ServerFnError::new)?;
@@ -416,7 +417,7 @@ pub async fn delete_category(token: String, id: String) -> Result<(), ServerFnEr
 pub async fn admin_list_coupons(token: String) -> Result<Vec<Coupon>, ServerFnError> {
     use crate::db::query;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     let rows = query("SELECT * FROM coupon ORDER BY code ASC")
         .await
         .map_err(ServerFnError::new)?;
@@ -437,7 +438,7 @@ pub async fn save_coupon(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     if code.trim().is_empty() || !(discount_type == "fixed" || discount_type == "percentage") {
         return Err(ServerFnError::new("err.validation"));
     }
@@ -487,10 +488,11 @@ pub async fn delete_coupon(token: String, id: String) -> Result<(), ServerFnErro
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     query(&format!("DELETE coupon WHERE id = type::thing({})", sq(&id)))
         .await
         .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "coupon.delete", &id, "").await;
     Ok(())
 }
 
@@ -506,7 +508,7 @@ pub async fn admin_list_orders(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
 
     let mut clauses: Vec<String> = Vec::new();
     if let Some(s) = status.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -568,7 +570,7 @@ pub async fn set_order_status(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
 
     const ALLOWED: [&str; 7] = [
         "new",
@@ -672,6 +674,13 @@ pub async fn set_order_status(
         if let Some(ev) = event {
             crate::server::webhooks::emit(ev, &id).await;
         }
+        crate::server::guard::log_admin_action(
+            &token,
+            "order.status",
+            &id,
+            &format!("{} -> {}", current.status, status),
+        )
+        .await;
     }
 
     crate::pages::order_api::load_order(&id)
@@ -699,7 +708,7 @@ pub struct DashboardStats {
 pub async fn admin_dashboard(token: String) -> Result<DashboardStats, ServerFnError> {
     use crate::db::query;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "dashboard").await?;
 
     let count = |sql: String| async move {
         query(&sql)
@@ -927,6 +936,7 @@ pub async fn save_smtp_settings(
     crate::db::transaction_multi(statements)
         .await
         .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "settings.smtp", "", "").await;
     Ok(settings)
 }
 
@@ -949,7 +959,7 @@ pub async fn upload_product_image(
 ) -> Result<String, ServerFnError> {
     use base64::Engine;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_base64.as_bytes())
         .map_err(|_| ServerFnError::new("err.image_data"))?;
@@ -1143,7 +1153,7 @@ pub async fn econt_create_shipment(
 ) -> Result<EcontShipment, ServerFnError> {
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let settings = load_econt_settings()
         .await
         .map_err(ServerFnError::new)?;
@@ -1184,7 +1194,7 @@ pub async fn econt_create_shipment(
 
 #[server]
 pub async fn econt_track(token: String, order_id: String) -> Result<EcontStatus, ServerFnError> {
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let settings = load_econt_settings()
         .await
         .map_err(ServerFnError::new)?;
@@ -1204,7 +1214,7 @@ pub async fn econt_track(token: String, order_id: String) -> Result<EcontStatus,
 
 #[server]
 pub async fn econt_cancel_shipment(token: String, order_id: String) -> Result<(), ServerFnError> {
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let settings = load_econt_settings()
         .await
         .map_err(ServerFnError::new)?;
@@ -1380,7 +1390,7 @@ pub async fn speedy_create_shipment(
     order_id: String,
 ) -> Result<SpeedyShipment, ServerFnError> {
     use crate::db_helpers::sq;
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let settings = load_speedy_settings().await.map_err(ServerFnError::new)?;
     if !settings.enabled {
         return Err(ServerFnError::new("err.plugin_not_enabled"));
@@ -1420,7 +1430,7 @@ pub async fn speedy_create_shipment(
 
 #[server]
 pub async fn speedy_track(token: String, order_id: String) -> Result<SpeedyStatus, ServerFnError> {
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let settings = load_speedy_settings().await.map_err(ServerFnError::new)?;
     let order = crate::pages::order_api::load_order(&order_id)
         .await
@@ -1440,7 +1450,7 @@ pub async fn speedy_track(token: String, order_id: String) -> Result<SpeedyStatu
 #[server]
 pub async fn speedy_cancel_shipment(token: String, order_id: String) -> Result<(), ServerFnError> {
     use crate::db_helpers::sq;
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let settings = load_speedy_settings().await.map_err(ServerFnError::new)?;
     if !settings.enabled {
         return Err(ServerFnError::new("err.plugin_not_enabled"));
@@ -1591,7 +1601,7 @@ pub async fn boxnow_create_shipment(
     order_id: String,
 ) -> Result<BoxNowShipment, ServerFnError> {
     use crate::db_helpers::sq;
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let settings = load_boxnow_settings().await.map_err(ServerFnError::new)?;
     if !settings.enabled {
         return Err(ServerFnError::new("err.plugin_not_enabled"));
@@ -1631,7 +1641,7 @@ pub async fn boxnow_create_shipment(
 #[server]
 pub async fn boxnow_cancel_shipment(token: String, order_id: String) -> Result<(), ServerFnError> {
     use crate::db_helpers::sq;
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     let settings = load_boxnow_settings().await.map_err(ServerFnError::new)?;
     if !settings.enabled {
         return Err(ServerFnError::new("err.plugin_not_enabled"));
@@ -2212,7 +2222,7 @@ pub async fn admin_list_customers(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "customers").await?;
 
     let mut clauses: Vec<String> = Vec::new();
     if let Some(s) = search.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -2325,7 +2335,7 @@ pub async fn admin_set_user_active(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    let admin = crate::server::guard::require_admin(&token).await?;
+    let admin = crate::server::guard::require_perm(&token, "customers").await?;
     let admin_id = admin.id.clone().unwrap_or_default();
     if crate::models::record_key(&user_id) == crate::models::record_key(&admin_id) {
         return Err(ServerFnError::new("err.cannot_modify_self"));
@@ -2345,6 +2355,45 @@ pub async fn admin_set_user_active(
         .await
         .map_err(ServerFnError::new)?;
     }
+    crate::server::guard::log_admin_action(
+        &token,
+        "user.set_active",
+        &user_id,
+        &active.to_string(),
+    )
+    .await;
+    Ok(())
+}
+
+/// Смяна на ролята на потребител (само админ) — admin/editor/stock/user.
+#[server]
+pub async fn set_user_role(
+    token: String,
+    user_id: String,
+    role: String,
+) -> Result<(), ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_admin(&token).await?;
+    let role = role.trim().to_string();
+    if !matches!(
+        role.as_str(),
+        crate::models::ROLE_ADMIN
+            | crate::models::ROLE_EDITOR
+            | crate::models::ROLE_STOCK
+            | crate::models::ROLE_USER
+    ) {
+        return Err(ServerFnError::new("err.validation"));
+    }
+    query(&format!(
+        "UPDATE user SET role = {} WHERE id = type::thing({})",
+        sq(&role),
+        sq(&user_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "user.set_role", &user_id, &role).await;
     Ok(())
 }
 
@@ -2358,7 +2407,7 @@ pub async fn admin_bulk_delete_products(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     if ids.len() > 500 {
         return Err(ServerFnError::new("err.too_many_items"));
     }
@@ -2402,7 +2451,7 @@ pub async fn admin_bulk_set_products_active(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     if ids.len() > 500 {
         return Err(ServerFnError::new("err.too_many_items"));
     }
@@ -2434,7 +2483,7 @@ pub async fn admin_bulk_set_order_status(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     if ids.len() > 200 {
         return Err(ServerFnError::new("err.too_many_items"));
     }
@@ -2464,6 +2513,15 @@ pub async fn admin_bulk_set_order_status(
         .map_err(ServerFnError::new)?;
         changed += 1;
     }
+    if changed > 0 {
+        crate::server::guard::log_admin_action(
+            &token,
+            "order.bulk_status",
+            "",
+            &format!("{} -> {}", status, changed),
+        )
+        .await;
+    }
     Ok(changed)
 }
 
@@ -2472,7 +2530,7 @@ pub async fn admin_bulk_set_order_status(
 pub async fn admin_export_products_csv(token: String) -> Result<String, ServerFnError> {
     use crate::db::query;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
     let rows = query(
         "SELECT code, name, description, price_cents, stock_quantity, active, category_id FROM product ORDER BY code ASC",
     )
@@ -2536,7 +2594,7 @@ pub async fn admin_import_products_csv(
     use crate::db::query;
     use crate::db_helpers::{sq, sq_opt};
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "catalog").await?;
 
     let rows = parse_csv(&csv);
     if rows.is_empty() {
@@ -2693,7 +2751,7 @@ pub async fn dashboard_charts(token: String, days: i64) -> Result<ChartData, Ser
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "dashboard").await?;
     let days = days.clamp(7, 90);
 
     // Последните поръчки (вкл. анулирани — броят се вижда както е).
@@ -2798,7 +2856,7 @@ pub async fn admin_create_order(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    crate::server::guard::require_admin(&token).await?;
+    crate::server::guard::require_perm(&token, "orders").await?;
     if user_id.trim().is_empty() {
         return Err(ServerFnError::new("err.user_not_found"));
     }
@@ -2886,6 +2944,7 @@ pub async fn admin_create_order(
         .map_err(ServerFnError::new)?;
 
     crate::server::webhooks::emit("order.created", &order_ident).await;
+    crate::server::guard::log_admin_action(&token, "order.create", &order_ident, &code).await;
 
     crate::pages::order_api::load_order(&order_ident)
         .await

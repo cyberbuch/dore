@@ -90,6 +90,7 @@ pub async fn api_key_create(token: String, name: String) -> Result<String, Serve
     ))
     .await
     .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "apikey.create", &prefix, &name).await;
     Ok(key)
 }
 
@@ -105,6 +106,7 @@ pub async fn api_key_revoke(token: String, id: String) -> Result<(), ServerFnErr
     ))
     .await
     .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "apikey.revoke", &id, "").await;
     Ok(())
 }
 
@@ -199,6 +201,13 @@ pub async fn webhook_save(
         .await
         .map_err(ServerFnError::new)?,
     };
+    crate::server::guard::log_admin_action(
+        &token,
+        "webhook.save",
+        id.as_deref().unwrap_or("new"),
+        &url,
+    )
+    .await;
     Ok(())
 }
 
@@ -214,6 +223,7 @@ pub async fn webhook_delete(token: String, id: String) -> Result<(), ServerFnErr
     ))
     .await
     .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "webhook.delete", &id, "").await;
     Ok(())
 }
 

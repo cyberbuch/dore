@@ -6,6 +6,20 @@ pub const ROLE_USER: &str = "user";
 /// Гост при guest checkout — запис без парола; при регистрация с имейла
 /// се „Ъпгрейдва“ до пълноценен акаунт.
 pub const ROLE_GUEST: &str = "guest";
+/// Роли в админката (ROADMAP 2.5): editor — каталог и ревюта,
+/// stock — поръчки и доставки.
+pub const ROLE_EDITOR: &str = "editor";
+pub const ROLE_STOCK: &str = "stock";
+
+/// Разрешения за админ разделите по роли. Admin има всички.
+pub fn has_perm(role: &str, perm: &str) -> bool {
+    match role {
+        ROLE_ADMIN => true,
+        ROLE_EDITOR => matches!(perm, "dashboard" | "catalog" | "content"),
+        ROLE_STOCK => matches!(perm, "dashboard" | "orders" | "customers"),
+        _ => false,
+    }
+}
 
 /// Потребител на магазина. `id` е SurrealDB record id (`user:xxxxx`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

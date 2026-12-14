@@ -61,7 +61,7 @@
 - **Мулти-валута v2** — плащания и цени в две валути (след 2.8).
 - **Web push известия** (Service Worker + FCM) — до development на 2.4; за връщане на клиенти.
 - **2FA (TOTP) за админ** — контрол на достъпа при нарастващ екип.
-- **Резервни копия/restore на SurrealDB** — `backup` команда + инструкция; без това магазинът е непълен.
+- ✅ **Резервни копия/restore на SurrealDB** — админ „Направи backup в R2“ (JSON дъмп, папка `backups/`) + `scripts/backup.sh`/`restore.sh` + [docs/backups.md](docs/backups.md).
 - **Full-text търсене** (SurrealDB search analyzer) — надграждане на 2.1 с по-добро ранжиране.
 - **hreflang/SEO за BG↔EN** — двойно езични страници с alternates.
 - **Headless API v2 (GraphQL)** — ако клиент иска собствен storefront.

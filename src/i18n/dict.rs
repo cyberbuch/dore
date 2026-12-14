@@ -922,6 +922,20 @@ translations! {
     "invoice.fx_rate" => { bg: "Курс", en: "Rate" },
     "invoice.fx_ecb" => { bg: "ЕЦБ", en: "ECB" },
     "invoice.fx_eur" => { bg: "Сума в евро", en: "Amount in euro" },
+    "admin.backup.title" => { bg: "Резервни копия", en: "Backups" },
+    "admin.backup.hint" => {
+        bg: "Пълен JSON дъмп на всички таблици — в Cloudflare R2 (папка backups/) или локално.",
+        en: "Full JSON dump of all tables — to Cloudflare R2 (backups/ folder) or locally."
+    },
+    "admin.backup.run" => { bg: "Направи backup в R2", en: "Make R2 backup" },
+    "admin.backup.done" => { bg: "Качено", en: "Uploaded" },
+    "admin.backup.scripts" => {
+        bg: "Локално: ./scripts/backup.sh (SurrealQL дъмп в backups/) и ./scripts/restore.sh <файл>.",
+        en: "Local: ./scripts/backup.sh (SurrealQL dump to backups/) and ./scripts/restore.sh <file>."
+    },
+    "err.backup_info" => { bg: "Не може да се прочетат таблиците.", en: "Cannot read the tables." },
+    "err.backup_empty" => { bg: "Дъмпът е празен.", en: "The dump is empty." },
+    "err.backup_too_large" => { bg: "Дъмпът е твърде голям.", en: "The dump is too large." },
     "nap.title" => {
         bg: "НАП одиторски файл (Наредба Н-18)",
         en: "NAP audit file (Ordinance N-18)"

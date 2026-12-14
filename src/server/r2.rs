@@ -62,6 +62,23 @@ fn non_empty(value: &str) -> Option<String> {
 }
 
 /// Качва изображение и връща публичния му URL. Грешките са ключове err.*.
+/// Максимален размер на backup дъмп (100 MB).
+pub const MAX_BACKUP_BYTES: usize = 100 * 1024 * 1024;
+
+/// Качва JSON backup в R2 в папката `backups/` — същата кофа като снимките.
+pub async fn upload_backup(file_name: &str, bytes: &[u8]) -> Result<String, &'static str> {
+    let config = R2Config::load().await.ok_or("err.r2_not_configured")?;
+    if bytes.is_empty() {
+        return Err("err.backup_empty");
+    }
+    if bytes.len() > MAX_BACKUP_BYTES {
+        return Err("err.backup_too_large");
+    }
+    let key = format!("backups/{}", file_name);
+    put_object(&config, &key, "application/json", bytes).await?;
+    Ok(format!("{}/{}", config.public_base, key))
+}
+
 pub async fn upload_product_image(
     file_name: &str,
     content_type: &str,

@@ -181,6 +181,8 @@ pub async fn init() -> Result<()> {
     seed_admin().await?;
     seed_catalog().await?;
     seed_coupons().await?;
+    // Мулти-склад (2.6): основен склад + нива от текущите наличности.
+    crate::server::stock::seed_stock_levels().await?;
     Ok(())
 }
 

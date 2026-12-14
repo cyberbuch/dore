@@ -504,49 +504,32 @@ pub async fn place_order(
     let order_ident = format!("orders:{}", order_key);
     let code = crate::models::generate_order_code();
 
-    // Предварителна проверка на наличността (цветът на грешката); атомарната
-    // защита е FOR + THROW в транзакцията.
-    let avail = query(&format!(
-        "SELECT id, stock_quantity, reserved_quantity FROM product WHERE id IN [{}]",
-        ids.iter()
-            .map(|id| format!("type::thing({})", sq(id)))
-            .collect::<Vec<_>>()
-            .join(", ")
-    ))
-    .await
-    .map_err(ServerFnError::new)?;
-    let mut avail_map: HashMap<String, i64> = HashMap::new();
-    for v in avail.iter() {
-        let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
-        let stock = v.get("stock_quantity").and_then(|x| x.as_i64()).unwrap_or(0);
-        let reserved = v.get("reserved_quantity").and_then(|x| x.as_i64()).unwrap_or(0);
-        avail_map.insert(crate::models::record_key(&id).to_string(), (stock - reserved).max(0));
-    }
+    // Разпределение по склад (MSI, ROADMAP 2.6): всеки ред се поема от един
+    // склад; атомарната защита остава FOR + THROW в транзакцията.
+    let mut allocs: HashMap<String, crate::server::stock::Allocation> = HashMap::new();
     for l in merged.iter() {
-        let available = if let Some(vid) = &l.variant_id {
-            variants_map
-                .get(crate::models::record_key(vid))
-                .map(|(_, _, stock, reserved)| (stock - reserved).max(0))
-                .unwrap_or(0)
-        } else {
-            avail_map
-                .get(crate::models::record_key(&l.product_id))
-                .copied()
-                .unwrap_or(0)
-        };
-        if available < l.quantity {
-            return Err(ServerFnError::new("err.insufficient_stock"));
-        }
+        let key = format!("{}|{}", l.product_id, l.variant_id.clone().unwrap_or_default());
+        let a = crate::server::stock::allocate_warehouse(
+            &l.product_id,
+            l.variant_id.as_deref(),
+            l.quantity,
+        )
+        .await
+        .map_err(ServerFnError::new)?;
+        allocs.insert(key, a);
     }
 
     let line_defs: Vec<Value> = merged
         .iter()
         .map(|l| {
+            let a = &allocs[&format!("{}|{}", l.product_id, l.variant_id.clone().unwrap_or_default())];
             serde_json::json!({
                 "id": l.product_id,
                 "vid": l.variant_id.clone().unwrap_or_default(),
                 "qty": l.quantity,
                 "price": line_price(l),
+                "wh": a.warehouse_id,
+                "level": a.level_id,
             })
         })
         .collect();
@@ -590,6 +573,7 @@ pub async fn place_order(
                      variant_id = type::thing($vid), quantity = $qty, unit_price_cents = $line.price;\n\
                  CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
                      variant_id = type::thing($vid), quantity = $qty, status = 'active', \
+                     warehouse = type::thing($line.wh), level = type::thing($line.level), \
                      expires_at = time::now() + {}s;\n\
              }} ELSE {{\n\
                  LET $before = type::thing($pid).reserved_quantity;\n\
@@ -601,6 +585,7 @@ pub async fn place_order(
                      variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
                  CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
                      variant_id = NONE, quantity = $qty, status = 'active', \
+                     warehouse = type::thing($line.wh), level = type::thing($line.level), \
                      expires_at = time::now() + {}s;\n\
              }};\n\
          }};\n",

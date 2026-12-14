@@ -268,7 +268,7 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
     }
 
     let reservations = query(&format!(
-        "SELECT id, product_id, variant_id, quantity FROM stock_reservation \
+        "SELECT id, product_id, variant_id, quantity, level FROM stock_reservation \
          WHERE order_id = type::thing({}) AND status = 'active'",
         sq(&order_id)
     ))
@@ -306,6 +306,14 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
                  AND reserved_quantity >= {} AND stock_quantity >= {}",
                 qty, qty, sq(pid), qty, qty
             )),
+        }
+        // MSI: стоката напуска нивото на разпределилия склад.
+        if let Some(level) = r.get("level").and_then(|v| v.as_str()) {
+            statements.push(format!(
+                "UPDATE type::thing({}) SET quantity = quantity - {}",
+                sq(level),
+                qty
+            ));
         }
         statements.push(format!(
             "UPDATE stock_reservation SET status = 'committed' WHERE id = type::thing({})",

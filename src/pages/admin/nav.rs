@@ -27,6 +27,7 @@ pub fn AdminNav() -> Element {
             if perm("orders") {
                 AdminLink { to: "/admin/orders", label: i18n::t("admin.nav.orders"), current: current.clone() }
                 AdminLink { to: "/admin/rmas", label: i18n::t("admin.nav.rmas"), current: current.clone() }
+                AdminLink { to: "/admin/warehouses", label: i18n::t("admin.nav.warehouses"), current: current.clone() }
             }
             if perm("customers") {
                 AdminLink { to: "/admin/customers", label: i18n::t("admin.nav.customers"), current: current.clone() }

@@ -29,4 +29,5 @@ pub mod products;
 pub mod settings_notifications;
 pub mod review_api;
 pub mod sms_api;
+pub mod warehouse_api;
 pub mod rma_api;

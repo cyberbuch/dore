@@ -342,6 +342,35 @@ pub async fn add_product_stock(
     ))
     .await
     .map_err(ServerFnError::new)?;
+    // MSI: добавената наличност влиза в основния склад.
+    let wh = crate::server::stock::ensure_default_warehouse()
+        .await
+        .map_err(ServerFnError::new)?;
+    match crate::server::stock::level_row_id(&wh, &id, None)
+        .await
+        .map_err(ServerFnError::new)?
+    {
+        Some(level) => {
+            query(&format!(
+                "UPDATE type::thing({}) SET quantity = quantity + {}",
+                sq(&level),
+                quantity
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+        }
+        None => {
+            query(&format!(
+                "CREATE stock_level SET warehouse = type::thing({}), product = type::thing({}), \
+                 variant = NONE, quantity = {}",
+                sq(&wh),
+                sq(&id),
+                quantity
+            ))
+            .await
+            .map_err(ServerFnError::new)?;
+        }
+    }
     rows.first()
         .and_then(product_from)
         .ok_or_else(|| ServerFnError::new("err.generic"))
@@ -617,7 +646,7 @@ pub async fn set_order_status(
     // Отказ: връща списаната стока (committed) и освобождава резервациите.
     if status == "cancelled" {
         let reservations = query(&format!(
-            "SELECT id, product_id, variant_id, quantity, status FROM stock_reservation \
+            "SELECT id, product_id, variant_id, quantity, status, level FROM stock_reservation \
              WHERE order_id = type::thing({}) AND status IN ['active', 'committed']",
             sq(&id)
         ))
@@ -642,6 +671,14 @@ pub async fn set_order_status(
                     qty,
                     sq(&target)
                 ));
+                // MSI: стоката се връща в нивото на разпределилия склад.
+                if let Some(level) = r.get("level").and_then(|v| v.as_str()) {
+                    stmts.push(format!(
+                        "UPDATE type::thing({}) SET quantity = quantity + {}",
+                        sq(level),
+                        qty
+                    ));
+                }
             } else {
                 stmts.push(format!(
                     "UPDATE {} SET reserved_quantity = reserved_quantity - {} \
@@ -2897,11 +2934,27 @@ pub async fn admin_create_order(
     let code = crate::models::generate_order_code();
     let address_json =
         serde_json::to_string(&address).map_err(|_| ServerFnError::new("err.generic"))?;
+    // Разпределение по склад (MSI) — ръчната поръчка списва веднага.
+    let mut allocs: std::collections::HashMap<String, crate::server::stock::Allocation> =
+        std::collections::HashMap::new();
+    for (pid, qty, _) in merged.iter() {
+        let a = crate::server::stock::allocate_warehouse(pid, None, *qty)
+            .await
+            .map_err(ServerFnError::new)?;
+        allocs.insert(pid.clone(), a);
+    }
     let lines_json = serde_json::to_string(
         &merged
             .iter()
             .map(|(pid, qty, price)| {
-                serde_json::json!({"id": pid, "qty": qty, "price": price})
+                let a = &allocs[pid];
+                serde_json::json!({
+                    "id": pid,
+                    "qty": qty,
+                    "price": price,
+                    "wh": a.warehouse_id,
+                    "level": a.level_id,
+                })
             })
             .collect::<Vec<_>>(),
     )
@@ -2923,10 +2976,12 @@ pub async fn admin_create_order(
                  WHERE id = type::thing($pid) AND stock_quantity >= $qty;\n\
              LET $after = type::thing($pid).stock_quantity;\n\
              IF $after - $before != -$qty {{ THROW 'err.insufficient_stock'; }};\n\
+             UPDATE type::thing($line.level) SET quantity = quantity - $qty;\n\
              CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
                  variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
              CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
                  variant_id = NONE, quantity = $qty, status = 'committed', \
+                 warehouse = type::thing($line.wh), level = type::thing($line.level), \
                  expires_at = time::now() + 3650d;\n\
          }};",
         sq(&user_id),

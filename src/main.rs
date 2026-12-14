@@ -37,6 +37,7 @@ use pages::admin::rmas::AdminRmas;
 use pages::admin::products::AdminProducts;
 use pages::admin::nap::AdminNap;
 use pages::admin::settings::AdminSettings;
+use pages::admin::warehouses::AdminWarehouses;
 use pages::home::Home;
 use pages::invoice_preview::InvoicePreview;
 use pages::legal::{Privacy, Terms};
@@ -101,6 +102,8 @@ pub enum Route {
     AdminNap {},
     #[route("/admin/audit")]
     AdminAudit {},
+    #[route("/admin/warehouses")]
+    AdminWarehouses {},
     #[end_layout]
     #[route("/login")]
     Login {},

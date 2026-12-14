@@ -184,6 +184,43 @@ pub struct SearchSuggestion {
     pub code: String,
 }
 
+/// Склад (ROADMAP 2.6 — мулти-склад, опростен).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Warehouse {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+    pub active: bool,
+}
+
+/// Наличност на продукт/вариант в склад.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct StockLevel {
+    pub id: String,
+    pub warehouse_id: String,
+    pub warehouse_name: String,
+    pub product_id: String,
+    pub product_name: String,
+    pub variant_id: Option<String>,
+    pub variant_name: Option<String>,
+    pub quantity: i64,
+}
+
+/// Трансфер на стока между складове.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct StockTransfer {
+    pub id: String,
+    pub from_name: String,
+    pub to_name: String,
+    pub product_name: String,
+    pub variant_name: Option<String>,
+    pub quantity: i64,
+    pub created_at: Option<String>,
+}
+
 fn opt(v: &serde_json::Value, key: &str) -> Option<String> {
     v.get(key)
         .and_then(|x| x.as_str())

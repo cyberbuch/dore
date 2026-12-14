@@ -8,6 +8,7 @@ pub mod r2;
 pub mod ratelimit;
 pub mod rest;
 pub mod session;
+pub mod stock;
 pub mod stripe;
 pub mod webhooks;
 

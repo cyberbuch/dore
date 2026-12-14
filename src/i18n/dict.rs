@@ -877,6 +877,26 @@ translations! {
     "admin.audit.action" => { bg: "Действие", en: "Action" },
     "admin.audit.target" => { bg: "Цел", en: "Target" },
     "admin.audit.details" => { bg: "Детайли", en: "Details" },
+    "admin.nav.warehouses" => { bg: "Складове", en: "Warehouses" },
+    "admin.warehouses.title" => { bg: "Складове", en: "Warehouses" },
+    "admin.warehouses.hint" => {
+        bg: "Наличностите се водят по склад; поръчките се поемат от един склад наведнъж.",
+        en: "Stock is tracked per warehouse; orders are fulfilled from a single warehouse."
+    },
+    "admin.warehouses.list" => { bg: "Списък складове", en: "Warehouse list" },
+    "admin.warehouses.name" => { bg: "Име", en: "Name" },
+    "admin.warehouses.default" => { bg: "по подразбиране", en: "default" },
+    "admin.warehouses.create" => { bg: "Създай склад", en: "Create warehouse" },
+    "admin.warehouses.transfer" => { bg: "Трансфер", en: "Transfer" },
+    "admin.warehouses.transfer_done" => { bg: "Трансферът е направен.", en: "Transfer done." },
+    "admin.warehouses.from" => { bg: "От склад", en: "From warehouse" },
+    "admin.warehouses.to" => { bg: "Към склад", en: "To warehouse" },
+    "admin.warehouses.pick" => { bg: "— избери —", en: "— pick —" },
+    "admin.warehouses.product" => { bg: "Продукт", en: "Product" },
+    "admin.warehouses.variant" => { bg: "Вариант", en: "Variant" },
+    "admin.warehouses.no_variant" => { bg: "без вариант", en: "no variant" },
+    "admin.warehouses.levels" => { bg: "Наличности по складове", en: "Stock levels" },
+    "admin.warehouses.recent" => { bg: "Последни трансфери", en: "Recent transfers" },
     "nap.title" => {
         bg: "НАП одиторски файл (Наредба Н-18)",
         en: "NAP audit file (Ordinance N-18)"

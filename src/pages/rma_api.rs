@@ -417,8 +417,40 @@ pub async fn admin_refund_rma(token: String, rma_id: String) -> Result<Rma, Serv
     }
 
     // Връщаме стока (продукт или вариант) — платените поръчки са я отписали.
+    // MSI: стоката се връща в нивото на склада, от който е дошла поръчката.
+    let level_rows = query(&format!(
+        "SELECT product_id, variant_id, level FROM stock_reservation \
+         WHERE order_id = type::thing({})",
+        sq(&order_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    let mut levels_map: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    for r in level_rows.iter() {
+        if let (Some(pid), Some(level)) = (
+            r.get("product_id").and_then(|v| v.as_str()),
+            r.get("level").and_then(|v| v.as_str()),
+        ) {
+            let vid = r.get("variant_id").and_then(|v| v.as_str()).unwrap_or("");
+            levels_map.insert(format!("{}|{}", pid, vid), level.to_string());
+        }
+    }
+
     let mut statements: Vec<String> = Vec::new();
     for it in items.iter() {
+        let key = format!(
+            "{}|{}",
+            it.product_id,
+            it.variant_id.clone().unwrap_or_default()
+        );
+        if let Some(level) = levels_map.get(&key) {
+            statements.push(format!(
+                "UPDATE type::thing({}) SET quantity = quantity + {}",
+                sq(level),
+                it.quantity
+            ));
+        }
         match &it.variant_id {
             Some(vid) => statements.push(format!(
                 "UPDATE variant SET stock_quantity = stock_quantity + {} WHERE id = type::thing({})",

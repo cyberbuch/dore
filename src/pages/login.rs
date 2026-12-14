@@ -236,7 +236,7 @@ pub fn Login() -> Element {
                     if !is_guest {
                         crate::cart::merge_local_cart().await;
                     }
-                    nav.push("/");
+                    nav.push(i18n::url("/"));
                 }
                 Err(err) => {
                     loading.set(false);
@@ -300,7 +300,7 @@ pub fn Login() -> Element {
                 div { class: "auth-alt",
                     {i18n::t("auth.no_account")}
                     " "
-                    Link { to: "/register", {i18n::t("nav.register")} }
+                    Link { to: i18n::url("/register"), {i18n::t("nav.register")} }
                 }
             }
         }
@@ -344,7 +344,7 @@ pub fn Register() -> Element {
                     if !is_guest {
                         crate::cart::merge_local_cart().await;
                     }
-                    nav.push("/");
+                    nav.push(i18n::url("/"));
                 }
                 Err(err) => {
                     loading.set(false);
@@ -412,7 +412,7 @@ pub fn Register() -> Element {
                 div { class: "auth-alt",
                     {i18n::t("auth.have_account")}
                     " "
-                    Link { to: "/login", {i18n::t("nav.login")} }
+                    Link { to: i18n::url("/login"), {i18n::t("nav.login")} }
                 }
             }
         }

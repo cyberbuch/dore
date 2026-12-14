@@ -30,7 +30,7 @@ pub fn CartPage() -> Element {
             div { class: "empty-state",
                 h2 { {i18n::t("cart.empty_title")} }
                 p { class: "muted", {i18n::t("cart.empty_text")} }
-                Link { to: "/products", class: "btn btn-primary", {i18n::t("cart.browse")} }
+                Link { to: i18n::url("/products"), class: "btn btn-primary", {i18n::t("cart.browse")} }
             }
         };
     }
@@ -115,9 +115,9 @@ pub fn CartPage() -> Element {
                         {i18n::t("cart.free_hint").replace("{amount}", &i18n::money(crate::models::from_cents(FREE_SHIPPING_OVER_CENTS - subtotal)))}
                     }
                 }
-                Link { to: "/checkout", class: "btn btn-primary btn-block", style: "margin-top: 14px;",
+                Link { to: i18n::url("/checkout"), class: "btn btn-primary btn-block", style: "margin-top: 14px;",
                     {i18n::t("cart.checkout")} " →" }
-                Link { to: "/products", class: "btn btn-ghost btn-block", style: "margin-top: 8px;",
+                Link { to: i18n::url("/products"), class: "btn btn-ghost btn-block", style: "margin-top: 8px;",
                     {i18n::t("cart.continue")} }
             }
             }
@@ -138,7 +138,7 @@ fn SavedLineRow(item: CartItem, on_move: EventHandler<()>, on_remove: EventHandl
                 }
             }
             div { class: "cart-line-info",
-                Link { to: "/products/{item.product_code}", class: "cart-line-name", "{item.name}" }
+                Link { to: i18n::url(&format!("/products/{}", item.product_code)), class: "cart-line-name", "{item.name}" }
                 div { class: "muted small",
                     {i18n::money(item.price)} " " {i18n::t("cart.each")}
                     if let Some(vn) = &item.variant_name {
@@ -177,7 +177,7 @@ fn CartLineRow(item: CartItem, registered: bool, on_saved: EventHandler<()>) -> 
                 }
             }
             div { class: "cart-line-info",
-                Link { to: "/products/{item.product_code}", class: "cart-line-name", "{item.name}" }
+                Link { to: i18n::url(&format!("/products/{}", item.product_code)), class: "cart-line-name", "{item.name}" }
                 div { class: "muted small",
                     {i18n::money(item.price)} " " {i18n::t("cart.each")}
                     if let Some(vn) = &item.variant_name {

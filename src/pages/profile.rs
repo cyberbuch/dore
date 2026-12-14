@@ -17,7 +17,7 @@ pub fn Profile() -> Element {
         return rsx! {
             div { class: "empty-state",
                 h2 { {i18n::t("checkout.login_required")} }
-                Link { to: "/login", class: "btn btn-primary", {i18n::t("checkout.go_login")} }
+                Link { to: i18n::url("/login"), class: "btn btn-primary", {i18n::t("checkout.go_login")} }
             }
         };
     }
@@ -25,7 +25,7 @@ pub fn Profile() -> Element {
     rsx! {
         div { class: "page-head",
             h1 { {i18n::t("profile.title")} }
-            Link { to: "/settings/notifications", class: "btn btn-ghost btn-sm", style: "margin-left: 12px;", {i18n::t("notifications.title")} }
+            Link { to: i18n::url("/settings/notifications"), class: "btn btn-ghost btn-sm", style: "margin-left: 12px;", {i18n::t("notifications.title")} }
         }
         div { class: "profile-layout",
             div { class: "profile-main",
@@ -407,7 +407,7 @@ fn WishlistCard() -> Element {
                                         if let Some(p) = &item.product {
                                             img { class: "wishlist-thumb", src: p.image().unwrap_or_default(), alt: "{p.name_for(crate::i18n::locale())}" }
                                             div { class: "wishlist-info",
-                                                Link { to: "/products/{p.id}", class: "wishlist-name", "{p.name_for(crate::i18n::locale())}" }
+                                                Link { to: i18n::url(&format!("/products/{}", p.id)), class: "wishlist-name", "{p.name_for(crate::i18n::locale())}" }
                                                 span { class: "wishlist-price", "{crate::i18n::money(p.price)}" }
                                             }
                                         }

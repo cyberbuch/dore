@@ -38,7 +38,7 @@ pub fn InvoicePreview(id: String) -> Element {
 
     rsx! {
         div { class: "page-head toolbar",
-            Link { to: "/orders/{id}", class: "back-link", "← " {i18n::t("invoice.back_order")} }
+            Link { to: i18n::url(&format!("/orders/{}", id)), class: "back-link", "← " {i18n::t("invoice.back_order")} }
             div { class: "spacer" }
             button {
                 class: "btn btn-secondary btn-sm",
@@ -60,7 +60,7 @@ pub fn InvoicePreview(id: String) -> Element {
             Some(Ok(None)) => rsx! {
                 div { class: "empty-state",
                     h3 { {i18n::t("invoice.not_found")} }
-                    Link { to: "/orders/{id}", class: "btn btn-primary", {i18n::t("invoice.back_order")} }
+                    Link { to: i18n::url(&format!("/orders/{}", id)), class: "btn btn-primary", {i18n::t("invoice.back_order")} }
                 }
             },
             Some(Ok(Some(inv))) => rsx! {

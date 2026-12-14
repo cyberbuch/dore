@@ -179,7 +179,7 @@ pub fn ProductCard(product: Product) -> Element {
         // Външният контейнер не е Link — бутонът „В количката“ не трябва да
         // заличава навигация към продукта.
         div { class: "product-card",
-            Link { to: "/products/{product.code}", class: "product-thumb",
+            Link { to: i18n::url(&format!("/products/{}", product.code)), class: "product-thumb",
                 ProductImage { images: product.images.clone(), name: product.name_for(locale).to_string() }
                 div { class: "product-thumb-badges",
                     StockBadge { stock_quantity: product.stock_quantity, reserved_quantity: product.reserved_quantity }
@@ -190,9 +190,9 @@ pub fn ProductCard(product: Product) -> Element {
             }
             div { class: "product-body",
                 if !category_name.is_empty() {
-                    Link { to: "/products", class: "product-category", "{category_name}" }
+                    Link { to: i18n::url("/products"), class: "product-category", "{category_name}" }
                 }
-                Link { to: "/products/{product.code}", class: "product-name-link",
+                Link { to: i18n::url(&format!("/products/{}", product.code)), class: "product-name-link",
                     h3 { class: "product-name", "{product.name_for(locale)}" }
                 }
                 div { class: "product-rating",

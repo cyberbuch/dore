@@ -52,7 +52,7 @@ pub fn ConsentBanner() -> Element {
         div { class: "consent-banner",
             p { class: "consent-text",
                 {i18n::t("consent.text")} " "
-                Link { to: "/privacy", {i18n::t("footer.privacy")} }
+                Link { to: i18n::url("/privacy"), {i18n::t("footer.privacy")} }
             }
             div { class: "consent-actions",
                 button {

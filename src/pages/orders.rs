@@ -28,7 +28,7 @@ pub fn Orders() -> Element {
         return rsx! {
             div { class: "empty-state",
                 h2 { {i18n::t("checkout.login_required")} }
-                Link { to: "/login", class: "btn btn-primary", {i18n::t("checkout.go_login")} }
+                Link { to: i18n::url("/login"), class: "btn btn-primary", {i18n::t("checkout.go_login")} }
             }
         };
     }
@@ -85,7 +85,7 @@ pub fn Orders() -> Element {
                     rsx! {
                         div { class: "empty-state",
                             p { class: "muted", {i18n::t("orders.empty")} }
-                            Link { to: "/products", class: "btn btn-primary", {i18n::t("cart.browse")} }
+                            Link { to: i18n::url("/products"), class: "btn btn-primary", {i18n::t("cart.browse")} }
                         }
                     }
                 } else {
@@ -138,7 +138,7 @@ fn OrdersTable(rows: Vec<Order>, confirm_id: Signal<Option<String>>) -> Element 
                 tbody {
                     for o in rows.iter() {
                         tr {
-                            td { Link { to: "/orders/{o.id}", "{o.code}" } }
+                            td { Link { to: i18n::url(&format!("/orders/{}", o.id)), "{o.code}" } }
                             td { class: "muted small",
                                 "{o.created_at.as_deref().map(|d| &d[..10.min(d.len())]).unwrap_or_default()}"
                             }
@@ -150,7 +150,7 @@ fn OrdersTable(rows: Vec<Order>, confirm_id: Signal<Option<String>>) -> Element 
                             td { "{crate::i18n::money(crate::models::from_cents(o.final_cents))}" }
                             td {
                                 div { style: "display: flex; gap: 8px; justify-content: flex-end;",
-                                    Link { to: "/orders/{o.id}", class: "btn btn-ghost btn-sm", {i18n::t("common.view")} }
+                                    Link { to: i18n::url(&format!("/orders/{}", o.id)), class: "btn btn-ghost btn-sm", {i18n::t("common.view")} }
                                     if cancellable(&o.status) {
                                         button {
                                             class: "btn btn-danger btn-sm",

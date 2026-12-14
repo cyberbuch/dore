@@ -14,7 +14,7 @@ pub fn NotificationSettings() -> Element {
         return rsx! {
             div { class: "empty-state",
                 h2 { {i18n::t("checkout.login_required")} }
-                Link { to: "/login", class: "btn btn-primary", {i18n::t("checkout.go_login")} }
+                Link { to: i18n::url("/login"), class: "btn btn-primary", {i18n::t("checkout.go_login")} }
             }
         };
     }

@@ -7,14 +7,17 @@ pub fn Home() -> Element {
     // .read() (не .peek()), за да се прерисува след възстановяване на сесията.
     let current = crate::auth::CURRENT_USER.read().clone();
     let authed = current.is_some();
+    let title = i18n::t("home.title").to_string();
+    let description = i18n::t("home.description").to_string();
+    let page_url = format!("{}{}", i18n::site_base(), i18n::url("/"));
 
     rsx! {
-        document::Title { "DoShop — онлайн магазин" }
-        document::Meta { name: "description", content: "DoShop — електронен магазин с плащания, доставки, фактури и одиторски файл към НАП." }
-        document::Meta { property: "og:title", content: "DoShop — онлайн магазин" }
-        document::Meta { property: "og:description", content: "Плащания с Stripe, Paysera и Airwallex, доставки с Еконт, Speedy и BoxNow." }
+        document::Title { "{title}" }
+        document::Meta { name: "description", content: description.clone() }
+        document::Meta { property: "og:title", content: title.clone() }
+        document::Meta { property: "og:description", content: description.clone() }
         document::Meta { property: "og:type", content: "website" }
-        document::Meta { property: "og:url", content: "https://doshop.sbs/" }
+        document::Meta { property: "og:url", content: page_url }
         document::Meta { property: "og:site_name", content: "DoShop" }
         document::Meta { name: "twitter:card", content: "summary_large_image" }
         section { class: "hero",
@@ -26,8 +29,8 @@ pub fn Home() -> Element {
                 }
             } else {
                 div { class: "hero-actions",
-                    Link { to: "/register", class: "btn btn-on-dark", {i18n::t("nav.register")} }
-                    Link { to: "/login", class: "btn btn-secondary", {i18n::t("nav.login")} }
+                    Link { to: i18n::url("/register"), class: "btn btn-on-dark", {i18n::t("nav.register")} }
+                    Link { to: i18n::url("/login"), class: "btn btn-secondary", {i18n::t("nav.login")} }
                 }
             }
         }

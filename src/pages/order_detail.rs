@@ -73,7 +73,7 @@ pub fn OrderDetail(id: String) -> Element {
 
     rsx! {
         div { class: "page-head",
-            Link { to: "/products", class: "back-link", "← " {i18n::t("orders.back_products")} }
+            Link { to: i18n::url("/products"), class: "back-link", "← " {i18n::t("orders.back_products")} }
         }
 
         match &*order.read() {
@@ -84,7 +84,7 @@ pub fn OrderDetail(id: String) -> Element {
             Some(Ok(None)) => rsx! {
                 div { class: "empty-state",
                     h3 { {i18n::t("orders.not_found")} }
-                    Link { to: "/products", class: "btn btn-primary", {i18n::t("orders.back_products")} }
+                    Link { to: i18n::url("/products"), class: "btn btn-primary", {i18n::t("orders.back_products")} }
                 }
             },
             Some(Ok(Some(o))) => {
@@ -214,7 +214,7 @@ pub fn OrderDetail(id: String) -> Element {
                                             strong { "{inv.number}" }
                                             span { class: "muted small", style: "margin-left: 12px;", "{inv.date[..10.min(inv.date.len())].to_string()}" }
                                             div { style: "margin-top: 10px;",
-                                                Link { to: "/orders/{oid}/invoice", class: "btn btn-secondary btn-sm", {i18n::t("invoice.open")} }
+                                                Link { to: i18n::url(&format!("/orders/{}/invoice", oid)), class: "btn btn-secondary btn-sm", {i18n::t("invoice.open")} }
                                             }
                                         }
                                     },

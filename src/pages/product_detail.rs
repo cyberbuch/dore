@@ -25,7 +25,7 @@ pub fn ProductDetail(id: String) -> Element {
 
     rsx! {
         div { class: "page-head",
-            Link { to: "/products", class: "back-link", "← " {i18n::t("catalog.back")} }
+            Link { to: i18n::url("/products"), class: "back-link", "← " {i18n::t("catalog.back")} }
         }
 
         match &*product.read() {
@@ -36,7 +36,7 @@ pub fn ProductDetail(id: String) -> Element {
             Some(Ok(None)) => rsx! {
                 div { class: "empty-state",
                     h3 { {i18n::t("catalog.not_found")} }
-                    Link { to: "/products", class: "btn btn-primary", {i18n::t("catalog.back")} }
+                    Link { to: i18n::url("/products"), class: "btn btn-primary", {i18n::t("catalog.back")} }
                 }
             },
             Some(Ok(Some(p))) => {
@@ -88,7 +88,11 @@ pub fn ProductDetail(id: String) -> Element {
                         }
                     });
                 let seo_kw = p.seo_keywords(locale).unwrap_or_default().to_string();
-                let page_url = format!("https://doshop.sbs/products/{}", p.code);
+                let page_url = format!(
+                    "{}{}",
+                    crate::i18n::site_base(),
+                    crate::i18n::url(&format!("/products/{}", p.code))
+                );
                 // JSON-LD за rich snippets в Google (Product + Offer + Rating).
                 let json_ld = {
                     let rating = if p.review_count > 0 {

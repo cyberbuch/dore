@@ -2,8 +2,6 @@ pub mod dict;
 
 use dioxus::prelude::*;
 
-const STORAGE_KEY: &str = "doshop_locale";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Locale {
     Bg,
@@ -11,13 +9,6 @@ pub enum Locale {
 }
 
 impl Locale {
-    pub fn code(&self) -> &'static str {
-        match self {
-            Locale::Bg => "bg",
-            Locale::En => "en",
-        }
-    }
-
     pub fn label(&self) -> &'static str {
         match self {
             Locale::Bg => "Български",
@@ -25,6 +16,7 @@ impl Locale {
         }
     }
 
+    #[cfg(test)]
     pub fn from_code(code: &str) -> Option<Locale> {
         match code {
             "bg" => Some(Locale::Bg),
@@ -34,12 +26,63 @@ impl Locale {
     }
 }
 
-/// Глобален избран език. При SSR е винаги Bg; реалната стойност се чете
-/// от localStorage само в браузъра (в useEffect), за да не би хидратацията.
+/// Глобален избран език. Източникът на истина е URL-ът: `/en/...` е
+/// английската версия, всичко друго — българската. Това дава SSR на правилния
+/// език и различни, индексируеми URL-и за hreflang.
 pub static LOCALE: GlobalSignal<Locale> = Signal::global(|| Locale::Bg);
 
 pub fn locale() -> Locale {
     *LOCALE.peek()
+}
+
+/// Локал от пътя на URL.
+pub fn locale_for_path(path: &str) -> Locale {
+    match path.split('/').nth(1) {
+        Some("en") => Locale::En,
+        _ => Locale::Bg,
+    }
+}
+
+/// Прилага локала от пътя на URL, само ако се различава — икономично писане
+/// по време на рендериране (без зацикляне).
+pub fn apply_path(path: &str) {
+    let loc = locale_for_path(path);
+    if locale() != loc {
+        *LOCALE.write() = loc;
+    }
+}
+
+/// Вътрешен URL в текущия език ( `/products` → `/en/products` на английски).
+pub fn url(path: &str) -> String {
+    match locale() {
+        Locale::En => {
+            if path == "/" {
+                "/en".to_string()
+            } else {
+                format!("/en{}", path)
+            }
+        }
+        Locale::Bg => path.to_string(),
+    }
+}
+
+/// Базов URL на сайта за canonical/hreflang. На клиента — origin от
+/// браузъра, на сървъра — PUBLIC_BASE_URL.
+pub fn site_base() -> String {
+    #[cfg(feature = "web")]
+    {
+        if let Some(w) = web_sys::window() {
+            if let Ok(origin) = w.location().origin() {
+                if !origin.is_empty() && origin != "null" {
+                    return origin;
+                }
+            }
+        }
+    }
+    std::env::var("PUBLIC_BASE_URL")
+        .unwrap_or_else(|_| "http://127.0.0.1:8091".to_string())
+        .trim_end_matches('/')
+        .to_string()
 }
 
 /// Валута на продажбата и курс към EUR (ROADMAP 2.8). Записите са в EUR;
@@ -137,41 +180,6 @@ pub fn money(amount: f64) -> String {
     format!("{} ({} {})", primary, formatted, fx.secondary)
 }
 
-pub fn set_locale(loc: Locale) {
-    *LOCALE.write() = loc;
-    #[cfg(feature = "web")]
-    {
-        if let Some(w) = web_sys::window() {
-            if let Ok(Some(storage)) = w.local_storage() {
-                let _ = storage.set_item(STORAGE_KEY, loc.code());
-            }
-        }
-    }
-}
-
-/// Прочита запазения език от браузъра. Само на клиента, само във фазата
-/// след монтиране (извиква се от useEffect).
-pub fn init_from_storage() {
-    #[cfg(feature = "web")]
-    {
-        if let Some(w) = web_sys::window() {
-            if let Ok(Some(storage)) = w.local_storage() {
-                if let Ok(Some(code)) = storage.get_item(STORAGE_KEY) {
-                    if let Some(loc) = Locale::from_code(&code) {
-                        *LOCALE.write() = loc;
-                        return;
-                    }
-                }
-            }
-            if let Some(lang) = w.navigator().language() {
-                if let Some(loc) = Locale::from_code(&lang[..2.min(lang.len())]) {
-                    *LOCALE.write() = loc;
-                }
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +204,15 @@ mod tests {
         assert_eq!(Locale::from_code("bg"), Some(Locale::Bg));
         assert_eq!(Locale::from_code("en"), Some(Locale::En));
         assert_eq!(Locale::from_code("fr"), None);
+    }
+
+    #[test]
+    fn locale_comes_from_the_url_path() {
+        assert_eq!(locale_for_path("/"), Locale::Bg);
+        assert_eq!(locale_for_path("/products"), Locale::Bg);
+        assert_eq!(locale_for_path("/admin/orders"), Locale::Bg);
+        assert_eq!(locale_for_path("/en"), Locale::En);
+        assert_eq!(locale_for_path("/en/products"), Locale::En);
+        assert_eq!(locale_for_path("/en/products/abc-1"), Locale::En);
     }
 }

@@ -71,7 +71,7 @@ pub fn Payment(order_id: String) -> Element {
 
     rsx! {
         div { class: "page-head",
-            Link { to: "/products", class: "back-link", "← " {i18n::t("orders.back_products")} }
+            Link { to: i18n::url("/products"), class: "back-link", "← " {i18n::t("orders.back_products")} }
         }
 
         match &*order.read() {
@@ -82,7 +82,7 @@ pub fn Payment(order_id: String) -> Element {
             Some(Ok(None)) => rsx! {
                 div { class: "empty-state",
                     h3 { {i18n::t("orders.not_found")} }
-                    Link { to: "/products", class: "btn btn-primary", {i18n::t("orders.back_products")} }
+                    Link { to: i18n::url("/products"), class: "btn btn-primary", {i18n::t("orders.back_products")} }
                 }
             },
             Some(Ok(Some(o))) => {

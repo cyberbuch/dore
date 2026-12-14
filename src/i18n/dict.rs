@@ -300,6 +300,11 @@ translations! {
     },
 
     // Начална страница
+    "home.title" => { bg: "DoShop — онлайн магазин", en: "DoShop — online store" },
+    "home.description" => {
+        bg: "DoShop — електронен магазин с плащания, доставки, фактури и одиторски файл към НАП.",
+        en: "DoShop — online store with payments, delivery, invoices and an audit file for the NAP."
+    },
     "home.hero.title" => {
         bg: "Онлайн магазин, който работи за вас",
         en: "An online store that works for you"

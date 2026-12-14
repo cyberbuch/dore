@@ -104,13 +104,132 @@ pub enum Route {
     AdminAudit {},
     #[route("/admin/warehouses")]
     AdminWarehouses {},
+    // Английска версия на витрината — същите страници под `/en/...`,
+    // за да има отделни, индексируеми URL-и с hreflang alternates.
+    #[route("/en")]
+    HomeEn {},
+    #[route("/en/products")]
+    ProductsEn {},
+    #[route("/en/products/:id")]
+    ProductDetailEn { id: String },
+    #[route("/en/cart")]
+    CartEn {},
+    #[route("/en/checkout")]
+    CheckoutEn {},
+    #[route("/en/checkout/payment/:order_id")]
+    PaymentEn { order_id: String },
+    #[route("/en/orders")]
+    OrdersEn {},
+    #[route("/en/orders/:id")]
+    OrderDetailEn { id: String },
+    #[route("/en/orders/:id/invoice")]
+    InvoicePreviewEn { id: String },
+    #[route("/en/profile")]
+    ProfileEn {},
+    #[route("/en/terms")]
+    TermsEn {},
+    #[route("/en/privacy")]
+    PrivacyEn {},
+    #[route("/en/settings/notifications")]
+    NotificationSettingsEn {},
     #[end_layout]
+    #[layout(LocaleLayout)]
     #[route("/login")]
     Login {},
     #[route("/register")]
     Register {},
+    #[route("/en/login")]
+    LoginEn {},
+    #[route("/en/register")]
+    RegisterEn {},
+    #[end_layout]
     #[route("/:..segments")]
     NotFound { segments: Vec<String> },
+}
+
+// Обвивки на английските страници — същата страница, друг локал от URL.
+
+#[component]
+fn HomeEn() -> Element {
+    rsx! { Home {} }
+}
+
+#[component]
+fn ProductsEn() -> Element {
+    rsx! { Products {} }
+}
+
+#[component]
+fn ProductDetailEn(id: String) -> Element {
+    rsx! { ProductDetail { id: id } }
+}
+
+#[component]
+fn CartEn() -> Element {
+    rsx! { CartPage {} }
+}
+
+#[component]
+fn CheckoutEn() -> Element {
+    rsx! { Checkout {} }
+}
+
+#[component]
+fn PaymentEn(order_id: String) -> Element {
+    rsx! { Payment { order_id: order_id } }
+}
+
+#[component]
+fn OrdersEn() -> Element {
+    rsx! { Orders {} }
+}
+
+#[component]
+fn OrderDetailEn(id: String) -> Element {
+    rsx! { OrderDetail { id: id } }
+}
+
+#[component]
+fn InvoicePreviewEn(id: String) -> Element {
+    rsx! { InvoicePreview { id: id } }
+}
+
+#[component]
+fn ProfileEn() -> Element {
+    rsx! { Profile {} }
+}
+
+#[component]
+fn TermsEn() -> Element {
+    rsx! { Terms {} }
+}
+
+#[component]
+fn PrivacyEn() -> Element {
+    rsx! { Privacy {} }
+}
+
+#[component]
+fn NotificationSettingsEn() -> Element {
+    rsx! { NotificationSettings {} }
+}
+
+#[component]
+fn LoginEn() -> Element {
+    rsx! { Login {} }
+}
+
+#[component]
+fn RegisterEn() -> Element {
+    rsx! { Register {} }
+}
+
+/// Страници без обвивка (вход/регистрация) — локала се прилага от пътя.
+#[component]
+fn LocaleLayout() -> Element {
+    let route = use_route::<Route>();
+    i18n::apply_path(&route.to_string());
+    rsx! { Outlet::<Route> {} }
 }
 
 #[component]
@@ -125,7 +244,6 @@ fn App() -> Element {
         #[cfg(feature = "web")]
         {
             theme::init_from_storage();
-            i18n::init_from_storage();
             cart::init_from_storage();
 
             // Валута на продажбата и дневен ЕЦБ курс (ROADMAP 2.8).
@@ -212,11 +330,75 @@ fn App() -> Element {
 #[cfg(feature = "server")]
 static SERVER_INIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Слага `lang` на `<html>` според локала в URL-а (`/en/...` → en, иначе bg).
+/// Dioxus рендира само `<div id="main">`, поэтому атрибутът се поставя тук.
+#[cfg(feature = "server")]
+fn patch_html_lang(html: &str, lang: &str) -> String {
+    let Some(pos) = html.find("<html") else {
+        return html.to_string();
+    };
+    let Some(rel) = html[pos..].find('>') else {
+        return html.to_string();
+    };
+    let end = pos + rel;
+    let tag = &html[pos..end];
+    let new_tag = if let Some(l) = tag.find("lang=\"") {
+        let start = l + 6;
+        match tag[start..].find('"') {
+            Some(close) => format!("{}{}{}", &tag[..start], lang, &tag[start + close..]),
+            None => tag.to_string(),
+        }
+    } else {
+        format!("{} lang=\"{}\"", tag, lang)
+    };
+    format!("{}{}{}", &html[..pos], new_tag, &html[end..])
+}
+
+/// Middleware: за HTML отговорите поставя `lang` на `<html>` според пътя.
+#[cfg(feature = "server")]
+async fn html_lang(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    let lang = if req.uri().path().starts_with("/en") { "en" } else { "bg" };
+    let res = next.run(req).await;
+    let is_html = res
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.contains("text/html"))
+        .unwrap_or(false);
+    if !is_html {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let bytes = match axum::body::to_bytes(body, 8 * 1024 * 1024).await {
+        Ok(b) => b,
+        Err(_) => {
+            parts.status = axum::http::StatusCode::INTERNAL_SERVER_ERROR;
+            return axum::response::Response::from_parts(parts, axum::body::Body::empty());
+        }
+    };
+    let patched = patch_html_lang(&String::from_utf8_lossy(&bytes), lang);
+    axum::response::Response::from_parts(parts, axum::body::Body::from(patched))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::patch_html_lang;
+
+    #[test]
+    fn html_lang_is_added_or_replaced() {
+        let default = "<!DOCTYPE html>\n<html>\n<head></head>\n</html>";
+        assert!(patch_html_lang(default, "bg").contains("<html lang=\"bg\">"));
+        assert!(patch_html_lang(default, "en").contains("<html lang=\"en\">"));
+        let existing = "<html lang=\"bg\"><body></body></html>";
+        assert!(patch_html_lang(existing, "en").contains("<html lang=\"en\">"));
+        assert!(!patch_html_lang(existing, "en").contains("lang=\"bg\""));
+    }
+}
+
 /// PWA файлове (manifest, service worker, икони) — вградени в бинарника,
 /// за да не разчитаме на asset pipeline-а за тях.
 #[cfg(feature = "server")]
-async fn pwa_file(file: &str) -> axum::response::Response {
-    use axum::response::IntoResponse;
+async fn pwa_file(file: &str) -> axum::response::Response {    use axum::response::IntoResponse;
     let (ct, body): (&'static str, axum::body::Body) = match file {
         "sw.js" => (
             "application/javascript; charset=utf-8",
@@ -386,7 +568,9 @@ fn main() {
                 )
                 .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App)
                 // Снимките пътуват base64 в JSON — вдигаме лимита над 5 MB файл.
-                .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024));
+                .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024))
+                // `<html lang>` според локала в URL-а.
+                .layer(axum::middleware::from_fn(html_lang));
             Ok::<_, anyhow::Error>(router)
         });
     }

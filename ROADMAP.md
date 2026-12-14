@@ -64,7 +64,7 @@
 - ✅ **2FA (TOTP) за админ** — включване с QR + секрет в Настройки, код при вход, изключване с парола; RFC 6238, допуск ±1 стъпка.
 - ✅ **Резервни копия/restore на SurrealDB** — админ „Направи backup в R2“ (JSON дъмп, папка `backups/`) + `scripts/backup.sh`/`restore.sh` + [docs/backups.md](docs/backups.md).
 - ✅ **Full-text търсене** (SurrealDB search analyzer, ngram 2..4 + BM25) — надграждане на 2.1; изискваше SurrealDB 4.1 + Rust SDK 4.1.
-- **hreflang/SEO за BG↔EN** — двойно езични страници с alternates.
+- ✅ **hreflang/SEO за BG↔EN** — английска версия на `/en/...` с SSR на правилния език, `<html lang>`, canonical + `hreflang` alternates в хедъра и `xhtml:link` в sitemap.xml.
 - **Headless API v2 (GraphQL)** — ако клиент иска собствен storefront.
 - **Marketplace режим (продаваци)** — далечна цел.
 
@@ -94,4 +94,4 @@
 ## Къде сме сега
 
 - **Фаза 0** и **Фаза 1** — готови напълно (0.1–1.8 ✅).
-- **Фаза 2** — 2.1–2.8 ✅ напълно. **Фаза 3** — 2FA, backup, full-text, FX v2, PWA ✅; остават web push (FCM), hreflang/SEO, GraphQL, marketplace.
+- **Фаза 2** — 2.1–2.8 ✅ напълно. **Фаза 3** — 2FA, backup, full-text, FX v2, PWA, hreflang/SEO ✅; остават web push (FCM), GraphQL, marketplace.

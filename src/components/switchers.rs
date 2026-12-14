@@ -1,19 +1,48 @@
 use crate::i18n::{self, Locale};
 use crate::theme;
+use crate::Route;
 use dioxus::prelude::*;
 
 #[component]
 pub fn LanguageSwitcher() -> Element {
     i18n::subscribe();
+    let navigator = use_navigator();
     let current = i18n::locale();
+    let path = use_route::<Route>().to_string();
+    // Сменянето на език е навигация към същата страница в другия локал —
+    // URL-ът е източникът на истина за езика.
+    let en_target = if path.starts_with("/en") {
+        path.clone()
+    } else if path == "/" {
+        "/en".to_string()
+    } else {
+        format!("/en{}", path)
+    };
+    let bg_target = match path.strip_prefix("/en") {
+        // `/en` е само началната страница — българската ѝ е коренът.
+        Some("") => "/".to_string(),
+        Some(rest) => rest.to_string(),
+        None => path.clone(),
+    };
     rsx! {
         div { class: "lang-switch", title: i18n::t("common.language"),
-            for loc in [Locale::Bg, Locale::En] {
-                button {
-                    class: if current == loc { "active" } else { "" },
-                    onclick: move |_| i18n::set_locale(loc),
-                    "{loc.label()}"
-                }
+            button {
+                class: if current == Locale::Bg { "active" } else { "" },
+                onclick: move |_| {
+                    if current != Locale::Bg {
+                        navigator.push(bg_target.clone());
+                    }
+                },
+                "{Locale::Bg.label()}"
+            }
+            button {
+                class: if current == Locale::En { "active" } else { "" },
+                onclick: move |_| {
+                    if current != Locale::En {
+                        navigator.push(en_target.clone());
+                    }
+                },
+                "{Locale::En.label()}"
             }
         }
     }

@@ -27,23 +27,37 @@ pub async fn robots_txt() -> impl axum::response::IntoResponse {
     )
 }
 
-/// sitemap.xml — корен + всички активни продукти по slug (code).
+/// sitemap.xml — корен + всички активни продукти по slug (code), всеки с
+/// hreflang alternates за българската и английската версия.
 pub async fn sitemap_xml() -> impl axum::response::IntoResponse {
     dotenvy::dotenv().ok();
     let base = std::env::var("PUBLIC_BASE_URL")
         .unwrap_or_else(|_| "http://127.0.0.1:8091".to_string());
     let base = base.trim_end_matches('/').to_string();
-    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
-    xml.push_str(&format!("  <url><loc>{}/</loc></url>\n", base));
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"\n\
+         \x20       xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n",
+    );
+    let mut urls: Vec<String> = vec!["/".to_string()];
     if let Ok(rows) = crate::db::query("SELECT code FROM product WHERE active = true").await {
         let mut codes: Vec<&str> = rows
             .iter()
             .filter_map(|r| r.get("code").and_then(|c| c.as_str()))
             .collect();
         codes.sort_unstable();
-        for code in codes {
-            xml.push_str(&format!("  <url><loc>{}/products/{}</loc></url>\n", base, code));
-        }
+        urls.extend(codes.into_iter().map(|c| format!("/products/{}", c)));
+    }
+    for path in urls {
+        let en = if path == "/" {
+            "/en".to_string()
+        } else {
+            format!("/en{}", path)
+        };
+        xml.push_str(&format!(
+            "  <url>\n    <loc>{}{}</loc>\n    <xhtml:link rel=\"alternate\" hreflang=\"bg\" href=\"{}{}\"/>\n    <xhtml:link rel=\"alternate\" hreflang=\"en\" href=\"{}{}\"/>\n    <xhtml:link rel=\"alternate\" hreflang=\"x-default\" href=\"{}{}\"/>\n  </url>\n",
+            base, path, base, path, base, en, base, path
+        ));
     }
     xml.push_str("</urlset>\n");
     (

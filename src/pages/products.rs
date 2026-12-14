@@ -146,9 +146,9 @@ pub fn Products() -> Element {
                     parts.push(format!("page={}", p));
                 }
                 let url = if parts.is_empty() {
-                    "/products".to_string()
+                    i18n::url("/products")
                 } else {
-                    format!("/products?{}", parts.join("&"))
+                    i18n::url(&format!("/products?{}", parts.join("&")))
                 };
                 let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url));
             }
@@ -334,7 +334,7 @@ pub fn Products() -> Element {
                                                 r#type: "button",
                                                 // mousedown — преди blur да скрие падащия списък.
                                                 onmousedown: move |_| {
-                                                    nav.push(format!("/products/{}", code));
+                                                    nav.push(i18n::url(&format!("/products/{}", code)));
                                                 },
                                                 "{label}"
                                             }

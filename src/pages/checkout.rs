@@ -285,9 +285,9 @@ pub fn Checkout() -> Element {
                     }
                     label { r#for: "accept-terms", class: "small",
                         {i18n::t("checkout.accept_terms")} " "
-                        Link { to: "/terms", {i18n::t("footer.terms")} }
+                        Link { to: i18n::url("/terms"), {i18n::t("footer.terms")} }
                         " · "
-                        Link { to: "/privacy", {i18n::t("footer.privacy")} }
+                        Link { to: i18n::url("/privacy"), {i18n::t("footer.privacy")} }
                     }
                 }
                 button {
@@ -373,7 +373,7 @@ pub fn Checkout() -> Element {
                                         *crate::auth::SESSION_TOKEN.write() = Some(t);
                                     }
                                     // След поръчката — към страницата за плащане.
-                                    nav.push(format!("/checkout/payment/{}", order.id));
+                                    nav.push(i18n::url(&format!("/checkout/payment/{}", order.id)));
                                 }
                                 Err(e) => {
                                     placing.set(false);

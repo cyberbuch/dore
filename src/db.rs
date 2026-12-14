@@ -43,6 +43,59 @@ fn endpoint() -> String {
         .to_string()
 }
 
+/// Кога (epoch сек.) е последното успешно влизане в базата. SurrealDB 4
+/// издава root JWT с 1-часов срок — затова токенът се подновява проактивно
+/// (преди изтичане) и допълнително при 401, а не само веднъж при старта.
+static AUTH_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Подновяваме преди изтичане (токенът е 60 мин).
+const AUTH_REFRESH_SECS: u64 = 50 * 60;
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn auth_expiring() -> bool {
+    let at = AUTH_AT.load(std::sync::atomic::Ordering::Relaxed);
+    at == 0 || now_secs().saturating_sub(at) >= AUTH_REFRESH_SECS
+}
+
+/// Влиза като root и избира namespace/database.
+async fn db_login(c: &Surreal<HttpClient>) -> std::result::Result<(), AttemptError> {
+    c.signin(Root {
+        username: CONFIG.user.clone(),
+        password: CONFIG.pass.clone(),
+    })
+    .await
+    .map_err(|e| sdk_error(Some("signin"), e))?;
+    c.use_ns(&CONFIG.ns)
+        .use_db(&CONFIG.db)
+        .await
+        .map_err(|e| sdk_error(Some("use ns/db"), e))?;
+    AUTH_AT.store(now_secs(), std::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+
+/// Пре-влизане (сериализирано, за да няма лавина от паралелни logins).
+/// `force = false` — само ако токенът е стар; `true` — при получен 401.
+async fn reauth(c: &Surreal<HttpClient>, force: bool) -> std::result::Result<(), AttemptError> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = LOCK.lock().await;
+    if force || auth_expiring() {
+        db_login(c).await?;
+    }
+    Ok(())
+}
+
+/// 401 Unauthorized от SurrealDB — изтекъл/невалиден токен.
+fn is_auth_error(e: &surrealdb::Error) -> bool {
+    let msg = e.message().to_lowercase();
+    msg.contains("401") || msg.contains("unauthorized")
+}
+
 async fn client() -> std::result::Result<&'static Surreal<HttpClient>, AttemptError> {
     if let Some(c) = CLIENT.get() {
         return Ok(c);
@@ -57,16 +110,7 @@ async fn client() -> std::result::Result<&'static Surreal<HttpClient>, AttemptEr
     let c = Surreal::new::<Http>(endpoint())
         .await
         .map_err(|e| sdk_error(Some("connect"), e))?;
-    c.signin(Root {
-        username: CONFIG.user.clone(),
-        password: CONFIG.pass.clone(),
-    })
-    .await
-    .map_err(|e| sdk_error(Some("signin"), e))?;
-    c.use_ns(&CONFIG.ns)
-        .use_db(&CONFIG.db)
-        .await
-        .map_err(|e| sdk_error(Some("use ns/db"), e))?;
+    db_login(&c).await?;
     let _ = CLIENT.set(c);
     Ok(CLIENT.get().expect("client initialised"))
 }
@@ -140,7 +184,23 @@ pub async fn query_multi(sql: &str) -> Result<Vec<Vec<Value>>> {
 
 async fn try_query_multi(sql: &str) -> std::result::Result<Vec<Vec<Value>>, AttemptError> {
     let c = client().await?;
-    let mut resp = c.query(sql).await.map_err(|e| sdk_error(None, e))?;
+    // Проактивно подновяване на токена, преди да изтече (не фатално — ако
+    // не успее, заявката отдолу ще върне истинската грешка).
+    if auth_expiring() {
+        if let Err(e) = reauth(c, false).await {
+            warn!(error = %e.error, "db: proactive re-auth failed");
+        }
+    }
+    let mut resp = match c.query(sql).await {
+        Ok(r) => r,
+        Err(e) if is_auth_error(&e) => {
+            // Изтекъл токен (SurrealDB JWT е 1 час) — влизаме наново и
+            // повтаряме заявката веднъж, вместо да чупим до рестарт.
+            reauth(c, true).await?;
+            c.query(sql).await.map_err(|e| sdk_error(None, e))?
+        }
+        Err(e) => return Err(sdk_error(None, e)),
+    };
     let count = resp.num_statements();
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
@@ -483,6 +543,17 @@ mod tests {
         assert!(sql.contains("CREATE a SET x = 1;\n"));
         assert!(sql.contains("UPDATE a SET x = 2;\n"));
         assert!(!sql.contains(";;"));
+    }
+
+    #[test]
+    fn auth_error_is_detected() {
+        let e = surrealdb::Error::internal(
+            "HTTP status client error (401 Unauthorized) for url (http://surreal:8000/rpc)"
+                .to_string(),
+        );
+        assert!(is_auth_error(&e));
+        assert!(!is_auth_error(&surrealdb::Error::thrown("boom".to_string())));
+        assert!(!is_auth_error(&surrealdb::Error::internal("request timed out".to_string())));
     }
 
     #[test]

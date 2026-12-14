@@ -2,6 +2,7 @@ use crate::components::common::{Alert, Button};
 use crate::i18n::{self, tr};
 use crate::pages::fx_api::{
     fx_currencies, fx_markup, get_shop_fx, import_ecb_rates, save_shop_currency,
+    save_shop_secondary,
 };
 use dioxus::prelude::*;
 
@@ -11,6 +12,7 @@ pub fn FxCard() -> Element {
     i18n::subscribe();
 
     let mut currency = use_signal(|| "EUR".to_string());
+    let mut secondary = use_signal(String::new);
     let mut markup = use_signal(|| "0".to_string());
     let mut rate_info = use_signal(String::new);
     let mut busy = use_signal(|| false);
@@ -30,6 +32,7 @@ pub fn FxCard() -> Element {
             spawn(async move {
                 if let Ok(fx) = get_shop_fx().await {
                     currency.set(fx.currency.clone());
+                    secondary.set(fx.secondary.clone());
                     rate_info.set(format!("{:.4}", fx.rate));
                 }
                 if let Ok(m) = fx_markup(token).await {
@@ -55,6 +58,19 @@ pub fn FxCard() -> Element {
             }
 
             div { class: "form-grid",
+                div { class: "form-group",
+                    label { class: "label", {i18n::t("admin.fx.secondary")} }
+                    select {
+                        class: "input",
+                        value: "{secondary}",
+                        onchange: move |e| secondary.set(e.value()),
+                        option { value: "", {i18n::t("admin.fx.secondary_off")} }
+                        for c in currencies.read().as_ref().and_then(|r| r.as_ref().ok()).map(|l| l.clone()).unwrap_or_default().iter() {
+                            option { value: "{c}", "{c}" }
+                        }
+                    }
+                    p { class: "hint", {i18n::t("admin.fx.secondary_hint")} }
+                }
                 div { class: "form-group",
                     label { class: "label", {i18n::t("admin.fx.currency")} }
                     select {
@@ -90,7 +106,12 @@ pub fn FxCard() -> Element {
                         error.set(None);
                         saved.set(false);
                         spawn(async move {
-                            match save_shop_currency(token, c, m).await {
+                            let sec = secondary();
+                            let save_result = match save_shop_currency(token.clone(), c, m).await {
+                                Ok(_) => save_shop_secondary(token, sec).await,
+                                Err(e) => Err(e),
+                            };
+                            match save_result {
                                 Ok(_) => { busy.set(false); saved.set(true); }
                                 Err(e) => { busy.set(false); error.set(Some(tr(&e.to_string()))); }
                             }

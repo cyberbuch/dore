@@ -46,6 +46,20 @@ pub async fn shop_markup() -> Result<f64, String> {
         .unwrap_or(0.0))
 }
 
+/// Втората валута за показване (празен низ = изключена).
+pub async fn shop_secondary_currency() -> Result<String, String> {
+    let rows = query("SELECT `value` FROM setting WHERE `key` = 'shop_secondary_currency'")
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(rows
+        .first()
+        .and_then(|v| v.get("value"))
+        .and_then(|x| x.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("")
+        .to_string())
+}
+
 /// Продажният курс за днес: ЕЦБ × (1 + надценка/100).
 pub async fn sale_rate(code: &str) -> Result<f64, String> {
     let ecb = today_rate(code).await?;

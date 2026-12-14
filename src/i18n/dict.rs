@@ -914,6 +914,12 @@ translations! {
         bg: "Записите са в евро; витрината показва избраната валута по дневния ЕЦБ курс. Надценката покрива валутния риск (комерсиален курс).",
         en: "Records are in euro; the storefront shows the chosen currency at the daily ECB rate. The markup covers currency risk (commercial rate)."
     },
+    "admin.fx.secondary" => { bg: "Втора валута (показване)", en: "Second currency (display)" },
+    "admin.fx.secondary_off" => { bg: "изключена", en: "off" },
+    "admin.fx.secondary_hint" => {
+        bg: "Цените се показват и в тази валута — напр. USD/CHF като запас, ако нещата тръгнат на зле в еврозоната.",
+        en: "Prices are also shown in this currency — e.g. USD/CHF as a hedge if things go badly in the eurozone."
+    },
     "admin.fx.currency" => { bg: "Валута", en: "Currency" },
     "admin.fx.markup" => { bg: "Надценка за риск (%)", en: "Risk markup (%)" },
     "admin.fx.rate_now" => { bg: "Текущ продажeн курс (1 EUR)", en: "Current sale rate (1 EUR)" },

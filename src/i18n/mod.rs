@@ -48,11 +48,16 @@ pub fn locale() -> Locale {
 pub struct ShopFx {
     pub currency: String,
     pub rate: f64,
+    /// Втора валута за показване (празен низ = изключена).
+    pub secondary: String,
+    pub secondary_rate: f64,
 }
 
 pub static SHOP_FX: GlobalSignal<ShopFx> = Signal::global(|| ShopFx {
     currency: "EUR".to_string(),
     rate: 1.0,
+    secondary: String::new(),
+    secondary_rate: 0.0,
 });
 
 pub fn shop_fx() -> ShopFx {
@@ -107,7 +112,7 @@ fn embedded_key(message: &str) -> Option<&'static str> {
 /// Форматира сума в евро според текущия език (за използване в компоненти).
 pub fn money(amount: f64) -> String {
     let fx = shop_fx();
-    if fx.currency == "EUR" {
+    let primary = if fx.currency == "EUR" {
         crate::models::format_money(amount, locale())
     } else {
         // Продажна валута: сумата в евро × дневния курс.
@@ -118,7 +123,18 @@ pub fn money(amount: f64) -> String {
             Locale::En => raw,
         };
         format!("{} {}", formatted, fx.currency)
+    };
+    // Втора валута (ако е зададена и различна): сумата в скоби.
+    if fx.secondary.is_empty() || fx.secondary == fx.currency || fx.secondary_rate <= 0.0 {
+        return primary;
     }
+    let converted = amount * fx.secondary_rate;
+    let raw = format!("{:.2}", converted);
+    let formatted = match locale() {
+        Locale::Bg => raw.replace('.', ","),
+        Locale::En => raw,
+    };
+    format!("{} ({} {})", primary, formatted, fx.secondary)
 }
 
 pub fn set_locale(loc: Locale) {

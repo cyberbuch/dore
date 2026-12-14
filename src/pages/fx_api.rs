@@ -9,7 +9,22 @@ pub async fn get_shop_fx() -> Result<crate::i18n::ShopFx, ServerFnError> {
         .await
         .map_err(ServerFnError::new)?;
     let rate = crate::server::fx::sale_rate(&currency).await.unwrap_or(1.0);
-    Ok(crate::i18n::ShopFx { currency, rate })
+    let secondary = crate::server::fx::shop_secondary_currency()
+        .await
+        .unwrap_or_default();
+    let secondary_rate = if secondary.is_empty() || secondary == currency {
+        0.0
+    } else {
+        crate::server::fx::sale_rate(&secondary)
+            .await
+            .unwrap_or(1.0)
+    };
+    Ok(crate::i18n::ShopFx {
+        currency,
+        rate,
+        secondary,
+        secondary_rate,
+    })
 }
 
 /// Наличните валути за избор — тези с импортиран курс.
@@ -72,6 +87,34 @@ pub async fn save_shop_currency(
         "settings.currency",
         "",
         &format!("{} +{}%", currency, markup),
+    )
+    .await;
+    Ok(())
+}
+
+/// Втората валута за показване (само админ).
+#[server]
+pub async fn save_shop_secondary(token: String, currency: String) -> Result<(), ServerFnError> {
+    use crate::db::transaction;
+    use crate::pages::invoice_api::upsert_setting;
+
+    crate::server::guard::require_admin(&token).await?;
+    let code = currency.trim().to_uppercase();
+    if !code.is_empty() && !code.chars().all(|c| c.is_ascii_alphabetic()) || code.len() != 3 && !code.is_empty()
+    {
+        return Err(ServerFnError::new("err.validation"));
+    }
+    transaction(vec![upsert_setting(
+        "shop_secondary_currency",
+        if code.is_empty() { "" } else { &code },
+    )])
+    .await
+    .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(
+        &token,
+        "settings.fx_secondary",
+        "",
+        if code.is_empty() { "off" } else { &code },
     )
     .await;
     Ok(())

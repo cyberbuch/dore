@@ -25,7 +25,7 @@ pub async fn list_preferences(token: String) -> Result<Vec<Preference>, ServerFn
     let uid = user.id.clone().unwrap_or_default();
 
     let rows = query(&format!(
-        "SELECT * FROM preference WHERE user_id = type::thing({})",
+        "SELECT * FROM preference WHERE user_id = type::record({})",
         sq(&uid)
     ))
     .await
@@ -73,7 +73,7 @@ pub async fn save_preferences(
             continue;
         }
         statements.push(format!(
-            "UPSERT preference:{} SET user_id = type::thing({}), event_type = {}, \
+            "UPSERT preference:{} SET user_id = type::record({}), event_type = {}, \
              channel = {}, enabled = {}",
             format!(
                 "{}_{}_{}",

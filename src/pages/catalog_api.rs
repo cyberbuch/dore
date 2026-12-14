@@ -53,15 +53,15 @@ pub async fn get_product(id: String) -> Result<Option<Product>, ServerFnError> {
     // Slug URL: търсим по код (SKU), с fallback към record id — старите
     // линкове /products/product:xxx продължават да работят.
     let rows = if id.contains(':') {
-        query(&format!("SELECT * FROM ONLY type::thing({})", sq(&id)))
+        query(&format!("SELECT * FROM ONLY type::record({})", sq(&id)))
             .await
             .map_err(ServerFnError::new)?
     } else {
         // Fallback към record id — само ако id е „чист“ ключ (без тирета и др.);
-        // иначе type::thing('product:MS-M1') не се парсва.
+        // иначе type::record('product:MS-M1') не се парсва.
         let sql = if id.chars().all(|c| c.is_alphanumeric()) {
             format!(
-                "SELECT * FROM product WHERE code = {} OR id = type::thing({}) LIMIT 1",
+                "SELECT * FROM product WHERE code = {} OR id = type::record({}) LIMIT 1",
                 sq(&id),
                 sq(&format!("product:{}", id))
             )
@@ -89,7 +89,7 @@ pub async fn get_product(id: String) -> Result<Option<Product>, ServerFnError> {
     {
         Some(cid) => {
             let crows = query(&format!(
-                "SELECT id, name, slug, description FROM ONLY type::thing({})",
+                "SELECT id, name, slug, description FROM ONLY type::record({})",
                 sq(&cid)
             ))
             .await
@@ -105,7 +105,7 @@ pub async fn get_product(id: String) -> Result<Option<Product>, ServerFnError> {
     };
     // Варианти (размер/цвят) — зареждат се отделно от таблица variant.
     if let Ok(vrows) = query(&format!(
-        "SELECT * FROM variant WHERE product_id = type::thing({}) ORDER BY name ASC",
+        "SELECT * FROM variant WHERE product_id = type::record({}) ORDER BY name ASC",
         sq(&product.id)
     ))
     .await
@@ -157,16 +157,20 @@ pub async fn list_products(
 
     // Публичната витрина показва само активни продукти.
     let mut clauses: Vec<String> = vec!["active = true".to_string()];
+    let mut searching = false;
     if let Some(n) = name.as_deref().filter(|n| !n.trim().is_empty()) {
-        clauses.push(format!("string::contains(name, {})", sq(n.trim())));
+        // Full-text търсене (SurrealDB search analyzer, BM25): по-добро
+        // ранжиране и частични съвпадения („тенис“ → „Тениска“).
+        clauses.push(format!("name @1@ {}", sq(n.trim())));
+        searching = true;
     }
     if let Some(c) = code.as_deref().filter(|c| !c.trim().is_empty()) {
         clauses.push(format!("code = {}", sq(c.trim())));
     }
     if let Some(cid) = category_id.as_deref().filter(|c| !c.trim().is_empty()) {
-        // category_id се записва като record id — сравняваме чрез type::thing,
+        // category_id се записва като record id — сравняваме чрез type::record,
         // иначе сравнението с обикновен низ върне 0 резултата.
-        clauses.push(format!("category_id = type::thing({})", sq(cid.trim())));
+        clauses.push(format!("category_id = type::record({})", sq(cid.trim())));
     }
     if let Some(min) = price_min.filter(|m| *m > 0) {
         clauses.push(format!("price_cents >= {}", min));
@@ -199,7 +203,7 @@ pub async fn list_products(
         }
         let in_list = ids
             .iter()
-            .map(|id| format!("type::thing({})", sq(id)))
+            .map(|id| format!("type::record({})", sq(id)))
             .collect::<Vec<_>>()
             .join(", ");
         clauses.push(format!("id IN [{}]", in_list));
@@ -230,12 +234,26 @@ pub async fn list_products(
     }
     let skip = (page - 1) * limit;
 
-    let (order_field, desc) = sanitize_order(order_by.as_deref(), order_desc.unwrap_or(false));
-    let direction = if desc { "DESC" } else { "ASC" };
+    // При търсене без изричен сортировка — по релевантност (BM25).
+    let explicit_sort = order_by
+        .as_deref()
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    let select_expr = if searching {
+        "*, search::score(1) AS score"
+    } else {
+        "*"
+    };
+    let order_clause = if searching && !explicit_sort {
+        "score DESC".to_string()
+    } else {
+        let (order_field, desc) = sanitize_order(order_by.as_deref(), order_desc.unwrap_or(false));
+        format!("{} {}", order_field, if desc { "DESC" } else { "ASC" })
+    };
 
     let item_rows = query(&format!(
-        "SELECT * FROM product {} ORDER BY {} {} LIMIT {} START {}",
-        where_sql, order_field, direction, limit, skip
+        "SELECT {} FROM product {} ORDER BY {} LIMIT {} START {}",
+        select_expr, where_sql, order_clause, limit, skip
     ))
     .await
     .map_err(ServerFnError::new)?;

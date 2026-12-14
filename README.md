@@ -42,7 +42,7 @@ GitHub Pages (статичният сайт е в `site/`, workflow в
 | Слой | Технология |
 |------|-----------|
 | UI + сървър | Dioxus 0.7 (`fullstack`, `router`) — един бинарник |
-| База данни | SurrealDB 2.x по HTTP `/sql` |
+| База данни | SurrealDB 4.x по HTTP `/sql` |
 | Пароли | bcrypt |
 | Сесии | таблица `session` + токен (skbot модел), 30 дни, sliding |
 | Плащания | Stripe Checkout + webhook чрез `reqwest` (HMAC сверка) |

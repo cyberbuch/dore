@@ -76,7 +76,7 @@ pub async fn seed_stock_levels() -> Result<()> {
             continue;
         }
         query(&format!(
-            "CREATE stock_level SET warehouse = type::thing({}), product = type::thing({}), \
+            "CREATE stock_level SET warehouse = type::record({}), product = type::record({}), \
              variant = NONE, quantity = {}",
             sq(&wh),
             sq(pid),
@@ -94,8 +94,8 @@ pub async fn seed_stock_levels() -> Result<()> {
             continue;
         }
         query(&format!(
-            "CREATE stock_level SET warehouse = type::thing({}), product = type::thing({}), \
-             variant = type::thing({}), quantity = {}",
+            "CREATE stock_level SET warehouse = type::record({}), product = type::record({}), \
+             variant = type::record({}), quantity = {}",
             sq(&wh),
             sq(pid),
             sq(vid),
@@ -110,13 +110,13 @@ pub async fn seed_stock_levels() -> Result<()> {
 /// Наличност по складове за продукт/вариант (level − активни резервации).
 async fn availability(product_id: &str, variant_id: Option<&str>) -> Result<HashMap<String, i64>> {
     let levels = query(&format!(
-        "SELECT warehouse, variant, quantity FROM stock_level WHERE product = type::thing({})",
+        "SELECT warehouse, variant, quantity FROM stock_level WHERE product = type::record({})",
         sq(product_id)
     ))
     .await?;
     let reservations = query(&format!(
         "SELECT warehouse, quantity, variant_id FROM stock_reservation \
-         WHERE product_id = type::thing({}) AND status = 'active'",
+         WHERE product_id = type::record({}) AND status = 'active'",
         sq(product_id)
     ))
     .await?;
@@ -178,8 +178,8 @@ pub async fn level_row_id(
     variant_id: Option<&str>,
 ) -> Result<Option<String>> {
     let rows = query(&format!(
-        "SELECT id, variant FROM stock_level WHERE warehouse = type::thing({}) \
-         AND product = type::thing({})",
+        "SELECT id, variant FROM stock_level WHERE warehouse = type::record({}) \
+         AND product = type::record({})",
         sq(warehouse),
         sq(product_id)
     ))

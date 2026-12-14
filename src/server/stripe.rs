@@ -184,13 +184,13 @@ pub async fn create_checkout_session(order: &Order) -> std::result::Result<Creat
 
     // Регистрираме чакащо плащане (по едно на поръчка).
     let existing = query(&format!(
-        "SELECT id FROM payment WHERE order_id = type::thing({}) LIMIT 1",
+        "SELECT id FROM payment WHERE order_id = type::record({}) LIMIT 1",
         sq(&order.id)
     ))
     .await?;
     if existing.is_empty() {
         query(&format!(
-            "CREATE payment SET order_id = type::thing({}), provider = 'stripe', \
+            "CREATE payment SET order_id = type::record({}), provider = 'stripe', \
              provider_intent_id = {}, amount_cents = {}, currency = '{}', status = '{}'",
             sq(&order.id),
             sq(&session_id),
@@ -202,7 +202,7 @@ pub async fn create_checkout_session(order: &Order) -> std::result::Result<Creat
     } else {
         query(&format!(
             "UPDATE payment SET provider_intent_id = {}, amount_cents = {}, status = '{}' \
-             WHERE order_id = type::thing({})",
+             WHERE order_id = type::record({})",
             sq(&session_id),
             order.final_cents,
             crate::models::PAYMENT_STATUS_PENDING,
@@ -222,7 +222,7 @@ async fn active_reservations(
 ) -> Result<Vec<(String, String, Option<String>, i64, Option<String>)>> {
     let rows = query(&format!(
         "SELECT id, product_id, variant_id, quantity, level FROM stock_reservation \
-         WHERE order_id = type::thing({}) AND status = 'active'",
+         WHERE order_id = type::record({}) AND status = 'active'",
         sq(order_id)
     ))
     .await?;
@@ -244,7 +244,7 @@ async fn active_reservations(
 /// наличността) в една транзакция.
 async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result<()> {
     let order_rows = query(&format!(
-        "SELECT status FROM ONLY type::thing({})",
+        "SELECT status FROM ONLY type::record({})",
         sq(order_id)
     ))
     .await?;
@@ -260,14 +260,14 @@ async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result
     let reservations = active_reservations(order_id).await?;
     let mut statements: Vec<String> = vec![
         format!(
-            "UPDATE orders SET status = '{}', paid_at = time::now() WHERE id = type::thing({}) AND status = '{}'",
+            "UPDATE orders SET status = '{}', paid_at = time::now() WHERE id = type::record({}) AND status = '{}'",
             ORDER_STATUS_PAID,
             sq(order_id),
             ORDER_STATUS_PENDING_PAYMENT
         ),
         format!(
             "UPDATE payment SET status = '{}', provider_intent_id = {}, amount_cents = {} \
-             WHERE order_id = type::thing({})",
+             WHERE order_id = type::record({})",
             PAYMENT_STATUS_SUCCEEDED,
             sq(intent_id),
             amount_cents,
@@ -278,25 +278,25 @@ async fn mark_paid(order_id: &str, intent_id: &str, amount_cents: i64) -> Result
         match vid {
             Some(vid) => statements.push(format!(
                 "UPDATE variant SET stock_quantity = stock_quantity - {}, reserved_quantity = reserved_quantity - {} \
-                 WHERE id = type::thing({}) AND reserved_quantity >= {} AND stock_quantity >= {}",
+                 WHERE id = type::record({}) AND reserved_quantity >= {} AND stock_quantity >= {}",
                 qty, qty, sq(vid), qty, qty
             )),
             None => statements.push(format!(
                 "UPDATE product SET stock_quantity = stock_quantity - {}, reserved_quantity = reserved_quantity - {} \
-                 WHERE id = type::thing({}) AND reserved_quantity >= {} AND stock_quantity >= {}",
+                 WHERE id = type::record({}) AND reserved_quantity >= {} AND stock_quantity >= {}",
                 qty, qty, sq(pid), qty, qty
             )),
         }
         // MSI: стоката напуска нивото на разпределилия склад.
         if let Some(level) = level {
             statements.push(format!(
-                "UPDATE type::thing({}) SET quantity = quantity - {}",
+                "UPDATE type::record({}) SET quantity = quantity - {}",
                 sq(level),
                 qty
             ));
         }
         statements.push(format!(
-            "UPDATE stock_reservation SET status = 'committed' WHERE id = type::thing({})",
+            "UPDATE stock_reservation SET status = 'committed' WHERE id = type::record({})",
             sq(res_id)
         ));
     }
@@ -336,13 +336,13 @@ async fn mark_failed(order_id: &str, intent_id: &str) -> Result<()> {
     let reservations = active_reservations(order_id).await?;
     let mut statements: Vec<String> = vec![
         format!(
-            "UPDATE orders SET status = '{}' WHERE id = type::thing({}) AND status = '{}'",
+            "UPDATE orders SET status = '{}' WHERE id = type::record({}) AND status = '{}'",
             ORDER_STATUS_PAYMENT_FAILED,
             sq(order_id),
             ORDER_STATUS_PENDING_PAYMENT
         ),
         format!(
-            "UPDATE payment SET status = '{}', provider_intent_id = {} WHERE order_id = type::thing({})",
+            "UPDATE payment SET status = '{}', provider_intent_id = {} WHERE order_id = type::record({})",
             PAYMENT_STATUS_FAILED,
             sq(intent_id),
             sq(order_id)
@@ -352,17 +352,17 @@ async fn mark_failed(order_id: &str, intent_id: &str) -> Result<()> {
         match vid {
             Some(vid) => statements.push(format!(
                 "UPDATE variant SET reserved_quantity = reserved_quantity - {} \
-                 WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                 WHERE id = type::record({}) AND reserved_quantity >= {}",
                 qty, sq(vid), qty
             )),
             None => statements.push(format!(
                 "UPDATE product SET reserved_quantity = reserved_quantity - {} \
-                 WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                 WHERE id = type::record({}) AND reserved_quantity >= {}",
                 qty, sq(pid), qty
             )),
         }
         statements.push(format!(
-            "UPDATE stock_reservation SET status = 'released' WHERE id = type::thing({})",
+            "UPDATE stock_reservation SET status = 'released' WHERE id = type::record({})",
             sq(res_id)
         ));
     }

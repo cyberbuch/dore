@@ -115,7 +115,7 @@ pub async fn ensure_doc_no(order_id: &str) -> Result<String, String> {
     use crate::db_helpers::sq;
 
     let rows = query(&format!(
-        "SELECT doc_no FROM ONLY type::thing({})",
+        "SELECT doc_no FROM ONLY type::record({})",
         sq(order_id)
     ))
     .await
@@ -132,7 +132,7 @@ pub async fn ensure_doc_no(order_id: &str) -> Result<String, String> {
 
     let number = next_doc_number().await?;
     query(&format!(
-        "UPDATE orders SET doc_no = {} WHERE id = type::thing({}) AND (doc_no = NONE OR doc_no = '')",
+        "UPDATE orders SET doc_no = {} WHERE id = type::record({}) AND (doc_no = NONE OR doc_no = '')",
         sq(&number),
         sq(order_id)
     ))
@@ -174,7 +174,7 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
     let zero_vat = crate::plugins::oss::is_zero_vat(&order.buyer, order.vies_valid);
 
     let existing = query(&format!(
-        "SELECT id FROM invoice WHERE order_id = type::thing({}) LIMIT 1",
+        "SELECT id FROM invoice WHERE order_id = type::record({}) LIMIT 1",
         sq(&order.id)
     ))
     .await
@@ -305,7 +305,7 @@ pub async fn issue_invoice_for_order(order_id: &str) -> Result<Option<Invoice>, 
 
     let lines_json = serde_json::to_string(&lines).unwrap_or_else(|_| "[]".to_string());
     let statements = vec![format!(
-        "CREATE invoice SET order_id = type::thing({}), number = {}, date = {}, \
+        "CREATE invoice SET order_id = type::record({}), number = {}, date = {}, \
          vat_date = {}, \
          seller_name = {}, seller_eik = {}, seller_vat = {}, seller_address = {}, \
          buyer_type = {}, buyer_name = {}, buyer_company = {}, buyer_eik = {}, \
@@ -435,7 +435,7 @@ pub async fn get_invoice(token: String, order_id: String) -> Result<Option<Invoi
     }
 
     let rows = query(&format!(
-        "SELECT * FROM invoice WHERE order_id = type::thing({}) LIMIT 1",
+        "SELECT * FROM invoice WHERE order_id = type::record({}) LIMIT 1",
         sq(&order_id)
     ))
     .await
@@ -475,7 +475,7 @@ async fn get_existing_invoice(order_id: &str) -> Result<Option<Invoice>, String>
     use crate::db_helpers::sq;
 
     let rows = query(&format!(
-        "SELECT * FROM invoice WHERE order_id = type::thing({}) LIMIT 1",
+        "SELECT * FROM invoice WHERE order_id = type::record({}) LIMIT 1",
         sq(order_id)
     ))
     .await

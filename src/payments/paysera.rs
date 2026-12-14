@@ -156,7 +156,7 @@ async fn buyer_email(order: &Order) -> Option<String> {
     } else {
         format!("user:{}", uid)
     };
-    let rows = query(&format!("SELECT email FROM ONLY type::thing({})", sq(&full)))
+    let rows = query(&format!("SELECT email FROM ONLY type::record({})", sq(&full)))
         .await
         .ok()?;
     rows.first()?.get("email")?.as_str().map(|s| s.to_string())
@@ -232,7 +232,7 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
         .to_string();
 
     let order_rows = query(&format!(
-        "SELECT status, final_cents FROM ONLY type::thing({})",
+        "SELECT status, final_cents FROM ONLY type::record({})",
         sq(&order_id)
     ))
     .await
@@ -269,7 +269,7 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
 
     let reservations = query(&format!(
         "SELECT id, product_id, variant_id, quantity, level FROM stock_reservation \
-         WHERE order_id = type::thing({}) AND status = 'active'",
+         WHERE order_id = type::record({}) AND status = 'active'",
         sq(&order_id)
     ))
     .await
@@ -278,13 +278,13 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
     let mut statements: Vec<String> = vec![
         format!(
             "UPDATE orders SET status = '{}', paid_at = time::now() \
-             WHERE id = type::thing({}) AND status = '{}'",
+             WHERE id = type::record({}) AND status = '{}'",
             ORDER_STATUS_PAID,
             sq(&order_id),
             ORDER_STATUS_PENDING_PAYMENT
         ),
         format!(
-            "UPDATE payment SET status = '{}' WHERE order_id = type::thing({})",
+            "UPDATE payment SET status = '{}' WHERE order_id = type::record({})",
             PAYMENT_STATUS_SUCCEEDED,
             sq(&order_id)
         ),
@@ -296,13 +296,13 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
         match vid {
             Some(vid) => statements.push(format!(
                 "UPDATE variant SET stock_quantity = stock_quantity - {}, \
-                 reserved_quantity = reserved_quantity - {} WHERE id = type::thing({}) \
+                 reserved_quantity = reserved_quantity - {} WHERE id = type::record({}) \
                  AND reserved_quantity >= {} AND stock_quantity >= {}",
                 qty, qty, sq(vid), qty, qty
             )),
             None => statements.push(format!(
                 "UPDATE product SET stock_quantity = stock_quantity - {}, \
-                 reserved_quantity = reserved_quantity - {} WHERE id = type::thing({}) \
+                 reserved_quantity = reserved_quantity - {} WHERE id = type::record({}) \
                  AND reserved_quantity >= {} AND stock_quantity >= {}",
                 qty, qty, sq(pid), qty, qty
             )),
@@ -310,13 +310,13 @@ async fn mark_paid(order_ref: &str, fields: &HashMap<String, String>) -> Result<
         // MSI: стоката напуска нивото на разпределилия склад.
         if let Some(level) = r.get("level").and_then(|v| v.as_str()) {
             statements.push(format!(
-                "UPDATE type::thing({}) SET quantity = quantity - {}",
+                "UPDATE type::record({}) SET quantity = quantity - {}",
                 sq(level),
                 qty
             ));
         }
         statements.push(format!(
-            "UPDATE stock_reservation SET status = 'committed' WHERE id = type::thing({})",
+            "UPDATE stock_reservation SET status = 'committed' WHERE id = type::record({})",
             sq(r.get("id").and_then(|v| v.as_str()).unwrap_or(""))
         ));
     }

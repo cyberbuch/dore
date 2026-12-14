@@ -81,7 +81,7 @@ async fn rma_context(rows: &[Value]) -> (std::collections::HashMap<String, Strin
         .filter_map(|v| v.get("user_id").and_then(|x| x.as_str()).map(String::from))
         .collect();
     if !oids.is_empty() {
-        let list = oids.iter().map(|i| format!("type::thing({})", sq(i))).collect::<Vec<_>>().join(", ");
+        let list = oids.iter().map(|i| format!("type::record({})", sq(i))).collect::<Vec<_>>().join(", ");
         if let Ok(r) = query(&format!("SELECT id, code FROM orders WHERE id IN [{}]", list)).await {
             for v in r.iter() {
                 if let Some(id) = v.get("id").and_then(|x| x.as_str()) {
@@ -94,7 +94,7 @@ async fn rma_context(rows: &[Value]) -> (std::collections::HashMap<String, Strin
         }
     }
     if !uids.is_empty() {
-        let list = uids.iter().map(|i| format!("type::thing({})", sq(i))).collect::<Vec<_>>().join(", ");
+        let list = uids.iter().map(|i| format!("type::record({})", sq(i))).collect::<Vec<_>>().join(", ");
         if let Ok(r) = query(&format!("SELECT id, email FROM user WHERE id IN [{}]", list)).await {
             for v in r.iter() {
                 if let Some(id) = v.get("id").and_then(|x| x.as_str()) {
@@ -145,7 +145,7 @@ pub async fn create_rma(
     // вече заявените RMA (без тези в rejected).
     let mut already: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
     let prev = query(&format!(
-        "SELECT items FROM rma WHERE order_id = type::thing({}) AND status != '{}'",
+        "SELECT items FROM rma WHERE order_id = type::record({}) AND status != '{}'",
         sq(&order.id),
         RMA_REJECTED
     ))
@@ -197,7 +197,7 @@ pub async fn create_rma(
 
     let items_json = serde_json::to_string(&clean_items).map_err(|_| ServerFnError::new("err.generic"))?;
     let rows = query(&format!(
-        "CREATE rma SET order_id = type::thing({}), user_id = type::thing({}), status = '{}', reason = {}, items = {}, refund_cents = 0, manual_refund = false, created_at = time::now(), updated_at = time::now() RETURN AFTER",
+        "CREATE rma SET order_id = type::record({}), user_id = type::record({}), status = '{}', reason = {}, items = {}, refund_cents = 0, manual_refund = false, created_at = time::now(), updated_at = time::now() RETURN AFTER",
         sq(&order.id),
         sq(&uid),
         RMA_REQUESTED,
@@ -221,7 +221,7 @@ pub async fn list_my_rmas(token: String, page: i64, limit: i64) -> Result<RmaLis
     let limit = limit.clamp(1, 20);
     let page = page.max(1);
     let count_rows = query(&format!(
-        "SELECT count() FROM rma WHERE user_id = type::thing({}) GROUP ALL",
+        "SELECT count() FROM rma WHERE user_id = type::record({}) GROUP ALL",
         sq(&uid)
     ))
     .await
@@ -234,7 +234,7 @@ pub async fn list_my_rmas(token: String, page: i64, limit: i64) -> Result<RmaLis
     let total_pages = ((total as f64) / (limit as f64)).ceil() as i64;
     let skip = (page - 1) * limit;
     let rows = query(&format!(
-        "SELECT * FROM rma WHERE user_id = type::thing({}) ORDER BY created_at DESC LIMIT {} START {}",
+        "SELECT * FROM rma WHERE user_id = type::record({}) ORDER BY created_at DESC LIMIT {} START {}",
         sq(&uid),
         limit,
         skip
@@ -342,7 +342,7 @@ pub async fn admin_set_rma_status(
         return Err(ServerFnError::new("err.rma_status_invalid"));
     }
     query(&format!(
-        "UPDATE rma SET status = {}, updated_at = time::now() WHERE id = type::thing({})",
+        "UPDATE rma SET status = {}, updated_at = time::now() WHERE id = type::record({})",
         sq(&status),
         sq(&rma_id)
     ))
@@ -360,7 +360,7 @@ pub async fn admin_refund_rma(token: String, rma_id: String) -> Result<Rma, Serv
 
     crate::server::guard::require_perm(&token, "orders").await?;
     let rows = query(&format!(
-        "SELECT * FROM ONLY type::thing({})",
+        "SELECT * FROM ONLY type::record({})",
         sq(&rma_id)
     ))
     .await
@@ -383,7 +383,7 @@ pub async fn admin_refund_rma(token: String, rma_id: String) -> Result<Rma, Serv
 
     // Плащането на поръчката — за Stripe refund.
     let pay_rows = query(&format!(
-        "SELECT provider, provider_intent_id FROM payment WHERE order_id = type::thing({}) LIMIT 1",
+        "SELECT provider, provider_intent_id FROM payment WHERE order_id = type::record({}) LIMIT 1",
         sq(&order_id)
     ))
     .await
@@ -420,7 +420,7 @@ pub async fn admin_refund_rma(token: String, rma_id: String) -> Result<Rma, Serv
     // MSI: стоката се връща в нивото на склада, от който е дошла поръчката.
     let level_rows = query(&format!(
         "SELECT product_id, variant_id, level FROM stock_reservation \
-         WHERE order_id = type::thing({})",
+         WHERE order_id = type::record({})",
         sq(&order_id)
     ))
     .await
@@ -446,26 +446,26 @@ pub async fn admin_refund_rma(token: String, rma_id: String) -> Result<Rma, Serv
         );
         if let Some(level) = levels_map.get(&key) {
             statements.push(format!(
-                "UPDATE type::thing({}) SET quantity = quantity + {}",
+                "UPDATE type::record({}) SET quantity = quantity + {}",
                 sq(level),
                 it.quantity
             ));
         }
         match &it.variant_id {
             Some(vid) => statements.push(format!(
-                "UPDATE variant SET stock_quantity = stock_quantity + {} WHERE id = type::thing({})",
+                "UPDATE variant SET stock_quantity = stock_quantity + {} WHERE id = type::record({})",
                 it.quantity,
                 sq(vid)
             )),
             None => statements.push(format!(
-                "UPDATE product SET stock_quantity = stock_quantity + {} WHERE id = type::thing({})",
+                "UPDATE product SET stock_quantity = stock_quantity + {} WHERE id = type::record({})",
                 it.quantity,
                 sq(&it.product_id)
             )),
         }
     }
     statements.push(format!(
-        "UPDATE rma SET status = '{}', refund_cents = {}, manual_refund = {}, stripe_refund_id = {}, updated_at = time::now() WHERE id = type::thing({})",
+        "UPDATE rma SET status = '{}', refund_cents = {}, manual_refund = {}, stripe_refund_id = {}, updated_at = time::now() WHERE id = type::record({})",
         RMA_REFUNDED,
         refund_cents,
         manual,
@@ -477,14 +477,14 @@ pub async fn admin_refund_rma(token: String, rma_id: String) -> Result<Rma, Serv
         .map_err(ServerFnError::new)?;
 
     let rows = query(&format!(
-        "SELECT * FROM ONLY type::thing({})",
+        "SELECT * FROM ONLY type::record({})",
         sq(&rma_id)
     ))
     .await
     .map_err(ServerFnError::new)?;
     let v = rows.first().cloned().ok_or_else(|| ServerFnError::new("err.generic"))?;
     let order_code = query(&format!(
-        "SELECT code FROM ONLY type::thing({})",
+        "SELECT code FROM ONLY type::record({})",
         sq(&order_id)
     ))
     .await
@@ -492,7 +492,7 @@ pub async fn admin_refund_rma(token: String, rma_id: String) -> Result<Rma, Serv
     .and_then(|r| r.first().and_then(|x| x.get("code")).and_then(|c| c.as_str()).map(String::from))
     .unwrap_or_default();
     let email = query(&format!(
-        "SELECT email FROM ONLY type::thing({})",
+        "SELECT email FROM ONLY type::record({})",
         sq(&v.get("user_id").and_then(|x| x.as_str()).unwrap_or(""))
     ))
     .await

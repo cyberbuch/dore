@@ -89,7 +89,7 @@ fn event_from(v: &Value) -> Option<NotificationEvent> {
 /// включен, освен ако изрично е изключен.
 async fn channel_enabled(user_id: &str, event_type: &str, channel: &str) -> Result<bool> {
     let rows = query(&format!(
-        "SELECT enabled FROM preference WHERE user_id = type::thing({}) \
+        "SELECT enabled FROM preference WHERE user_id = type::record({}) \
          AND event_type = {} AND channel = {} LIMIT 1",
         sq(user_id),
         sq(event_type),
@@ -144,7 +144,7 @@ pub async fn push_event(
 
     for channel in channels {
         query(&format!(
-            "CREATE notification_event SET event_type = {}, user_id = type::thing({}), \
+            "CREATE notification_event SET event_type = {}, user_id = type::record({}), \
              user_email = {}, channel = {}, status = 'pending', attempts = 0, \
              next_attempt = time::now(), payload = {}",
             sq(event_type),
@@ -263,7 +263,7 @@ async fn resolve_phone(user_id: &str, payload: &Value) -> String {
         return p.trim().to_string();
     }
     query(&format!(
-        "SELECT phone FROM address WHERE user_id = type::thing({}) LIMIT 1",
+        "SELECT phone FROM address WHERE user_id = type::record({}) LIMIT 1",
         sq(user_id)
     ))
     .await
@@ -369,7 +369,7 @@ async fn process_event(ev: &NotificationEvent) -> Result<bool> {
     match outcome {
         Ok(()) => {
             query(&format!(
-                "UPDATE notification_event SET status = 'sent' WHERE id = type::thing({})",
+                "UPDATE notification_event SET status = 'sent' WHERE id = type::record({})",
                 sq(&ev.id)
             ))
             .await?;
@@ -379,7 +379,7 @@ async fn process_event(ev: &NotificationEvent) -> Result<bool> {
             let attempts = ev.attempts + 1;
             if attempts >= MAX_ATTEMPTS {
                 query(&format!(
-                    "UPDATE notification_event SET status = 'dead', attempts = {} WHERE id = type::thing({})",
+                    "UPDATE notification_event SET status = 'dead', attempts = {} WHERE id = type::record({})",
                     attempts,
                     sq(&ev.id)
                 ))
@@ -395,7 +395,7 @@ async fn process_event(ev: &NotificationEvent) -> Result<bool> {
                 tracing::warn!("notification {} dead: {}", ev.id, err);
             } else {
                 query(&format!(
-                    "UPDATE notification_event SET attempts = {}, next_attempt = time::now() + 5m WHERE id = type::thing({})",
+                    "UPDATE notification_event SET attempts = {}, next_attempt = time::now() + 5m WHERE id = type::record({})",
                     attempts,
                     sq(&ev.id)
                 ))

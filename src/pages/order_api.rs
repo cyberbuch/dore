@@ -28,11 +28,11 @@ async fn products_by_ids(ids: &[String]) -> Result<HashMap<String, Product>, Str
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    // id-та са record ids — сравняваме чрез type::thing, иначе IN с обикновени
+    // id-та са record ids — сравняваме чрез type::record, иначе IN с обикновени
     // низове не намира записите.
     let in_list = ids
         .iter()
-        .map(|id| format!("type::thing({})", sq(id)))
+        .map(|id| format!("type::record({})", sq(id)))
         .collect::<Vec<_>>()
         .join(", ");
     let rows = query(&format!(
@@ -142,7 +142,7 @@ pub async fn validate_coupon(
         let mut unit: Option<i64> = None;
         if let Some(vid) = l.variant_id.as_deref().filter(|v| !v.is_empty()) {
             let rows = query(&format!(
-                "SELECT price_cents FROM ONLY type::thing({})",
+                "SELECT price_cents FROM ONLY type::record({})",
                 sq(vid)
             ))
             .await
@@ -154,7 +154,7 @@ pub async fn validate_coupon(
         }
         if unit.is_none() {
             let rows = query(&format!(
-                "SELECT price_cents FROM ONLY type::thing({})",
+                "SELECT price_cents FROM ONLY type::record({})",
                 sq(&l.product_id)
             ))
             .await
@@ -268,7 +268,7 @@ async fn load_lines(order_id: &str) -> Result<Vec<OrderLine>, String> {
     use crate::db_helpers::sq;
 
     let rows = query(&format!(
-        "SELECT * FROM order_line WHERE order_id = type::thing({})",
+        "SELECT * FROM order_line WHERE order_id = type::record({})",
         sq(order_id)
     ))
     .await
@@ -306,7 +306,7 @@ pub async fn load_order(order_id: &str) -> Result<Option<Order>, String> {
         format!("orders:{}", order_id)
     };
     let rows = query(&format!(
-        "SELECT * FROM ONLY type::thing({})",
+        "SELECT * FROM ONLY type::record({})",
         sq(&full_id)
     ))
     .await
@@ -513,7 +513,7 @@ pub async fn place_order(
     if !vids.is_empty() {
         let vrows = query(&format!(
             "SELECT * FROM variant WHERE id IN [{}]",
-            vids.iter().map(|id| format!("type::thing({})", sq(id))).collect::<Vec<_>>().join(", ")
+            vids.iter().map(|id| format!("type::record({})", sq(id))).collect::<Vec<_>>().join(", ")
         ))
         .await
         .map_err(ServerFnError::new)?;
@@ -636,8 +636,8 @@ pub async fn place_order(
     let mut script = format!(
         "LET $uid = {};\n\
          LET $lines = {};\n\
-         LET $order = type::thing('{}');\n\
-         CREATE {} SET code = {}, user_id = type::thing($uid), status = '{}', \
+         LET $order = type::record('{}');\n\
+         CREATE {} SET code = {}, user_id = type::record($uid), status = '{}', \
          total_cents = {}, discount_cents = {}, shipping_cents = {}, final_cents = {}, \
          coupon_code = {}, currency_code = {}, fx_rate = {}, address = {}, buyer = {}, \
          vies_valid = {}, vies_name = {}, \
@@ -647,28 +647,28 @@ pub async fn place_order(
              LET $vid = $line.vid;\n\
              LET $qty = $line.qty;\n\
              IF $vid != '' {{\n\
-                 LET $before = type::thing($vid).reserved_quantity;\n\
+                 LET $qty_before = type::record($vid).reserved_quantity;\n\
                  UPDATE variant SET reserved_quantity = reserved_quantity + $qty \
-                     WHERE id = type::thing($vid) AND stock_quantity - reserved_quantity >= $qty;\n\
-                 LET $after = type::thing($vid).reserved_quantity;\n\
-                 IF $after - $before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
-                 CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
-                     variant_id = type::thing($vid), quantity = $qty, unit_price_cents = $line.price;\n\
-                 CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
-                     variant_id = type::thing($vid), quantity = $qty, status = 'active', \
-                     warehouse = type::thing($line.wh), level = type::thing($line.level), \
+                     WHERE id = type::record($vid) AND stock_quantity - reserved_quantity >= $qty;\n\
+                 LET $qty_after = type::record($vid).reserved_quantity;\n\
+                 IF $qty_after - $qty_before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
+                 CREATE order_line SET order_id = $order, product_id = type::record($pid), \
+                     variant_id = type::record($vid), quantity = $qty, unit_price_cents = $line.price;\n\
+                 CREATE stock_reservation SET order_id = $order, product_id = type::record($pid), \
+                     variant_id = type::record($vid), quantity = $qty, status = 'active', \
+                     warehouse = type::record($line.wh), level = type::record($line.level), \
                      expires_at = time::now() + {}s;\n\
              }} ELSE {{\n\
-                 LET $before = type::thing($pid).reserved_quantity;\n\
+                 LET $qty_before = type::record($pid).reserved_quantity;\n\
                  UPDATE product SET reserved_quantity = reserved_quantity + $qty \
-                     WHERE id = type::thing($pid) AND stock_quantity - reserved_quantity >= $qty;\n\
-                 LET $after = type::thing($pid).reserved_quantity;\n\
-                 IF $after - $before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
-                 CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
+                     WHERE id = type::record($pid) AND stock_quantity - reserved_quantity >= $qty;\n\
+                 LET $qty_after = type::record($pid).reserved_quantity;\n\
+                 IF $qty_after - $qty_before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
+                 CREATE order_line SET order_id = $order, product_id = type::record($pid), \
                      variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
-                 CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
+                 CREATE stock_reservation SET order_id = $order, product_id = type::record($pid), \
                      variant_id = NONE, quantity = $qty, status = 'active', \
-                     warehouse = type::thing($line.wh), level = type::thing($line.level), \
+                     warehouse = type::record($line.wh), level = type::record($line.level), \
                      expires_at = time::now() + {}s;\n\
              }};\n\
          }};\n",
@@ -703,7 +703,7 @@ pub async fn place_order(
         // е само за по-четава грешка).
         script.push_str(&format!(
             "LET $upd = (UPDATE coupon SET used_count = used_count + 1 \
-             WHERE id = type::thing({}) AND (max_usage <= 0 OR used_count < max_usage));\n\
+             WHERE id = type::record({}) AND (max_usage <= 0 OR used_count < max_usage));\n\
              IF array::len($upd) = 0 {{ THROW 'err.coupon_max_usage'; }}\n",
             sq(&c.id)
         ));
@@ -785,7 +785,7 @@ pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::erro
     let mut released = 0usize;
     for (oid, items) in by_order {
         let order_rows = query(&format!(
-            "SELECT status FROM ONLY type::thing({})",
+            "SELECT status FROM ONLY type::record({})",
             sq(&oid)
         ))
         .await?;
@@ -805,14 +805,14 @@ pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::erro
             match vid {
                 Some(vid) => statements.push(format!(
                     "UPDATE variant SET reserved_quantity = reserved_quantity - {} \
-                     WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                     WHERE id = type::record({}) AND reserved_quantity >= {}",
                     qty,
                     sq(vid),
                     qty
                 )),
                 None => statements.push(format!(
                     "UPDATE product SET reserved_quantity = reserved_quantity - {} \
-                     WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                     WHERE id = type::record({}) AND reserved_quantity >= {}",
                     qty,
                     sq(pid),
                     qty
@@ -820,13 +820,13 @@ pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::erro
             }
         }
         statements.push(format!(
-            "UPDATE stock_reservation SET status = 'released' WHERE order_id = type::thing({}) \
+            "UPDATE stock_reservation SET status = 'released' WHERE order_id = type::record({}) \
              AND status = 'active'",
             sq(&oid)
         ));
         if status == ORDER_STATUS_PENDING_PAYMENT || status == ORDER_STATUS_NEW {
             statements.push(format!(
-                "UPDATE orders SET status = 'cancelled' WHERE id = type::thing({})",
+                "UPDATE orders SET status = 'cancelled' WHERE id = type::record({})",
                 sq(&oid)
             ));
         }

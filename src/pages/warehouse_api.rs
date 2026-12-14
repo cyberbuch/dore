@@ -68,7 +68,7 @@ pub async fn warehouse_set_active(
 
     crate::server::guard::require_perm(&token, "orders").await?;
     query(&format!(
-        "UPDATE warehouse SET active = {} WHERE id = type::thing({}) AND is_default = false",
+        "UPDATE warehouse SET active = {} WHERE id = type::record({}) AND is_default = false",
         active,
         sq(&id)
     ))
@@ -179,17 +179,17 @@ pub async fn stock_transfer_create(
 
     let to_stmt = match &to_level {
         Some(level) => format!(
-            "UPDATE type::thing({}) SET quantity = quantity + {};",
+            "UPDATE type::record({}) SET quantity = quantity + {};",
             sq(level),
             quantity
         ),
         None => format!(
-            "CREATE stock_level SET warehouse = type::thing({}), product = type::thing({}), \
+            "CREATE stock_level SET warehouse = type::record({}), product = type::record({}), \
              variant = {}, quantity = {};",
             sq(&to_wh),
             sq(&product_id),
             match variant {
-                Some(v) => format!("type::thing({})", sq(v)),
+                Some(v) => format!("type::record({})", sq(v)),
                 None => "NONE".to_string(),
             },
             quantity
@@ -197,17 +197,17 @@ pub async fn stock_transfer_create(
     };
 
     let variant_sql = match variant {
-        Some(v) => format!("type::thing({})", sq(v)),
+        Some(v) => format!("type::record({})", sq(v)),
         None => "NONE".to_string(),
     };
     let script = format!(
-        "LET $before = type::thing({}).quantity;\n\
-         UPDATE type::thing({}) SET quantity = quantity - {} WHERE quantity >= {};\n\
-         LET $after = type::thing({}).quantity;\n\
-         IF $after - $before != -{} {{ THROW 'err.insufficient_stock'; }};\n\
+        "LET $qty_before = type::record({}).quantity;\n\
+         UPDATE type::record({}) SET quantity = quantity - {} WHERE quantity >= {};\n\
+         LET $qty_after = type::record({}).quantity;\n\
+         IF $qty_after - $qty_before != -{} {{ THROW 'err.insufficient_stock'; }};\n\
          {}\n\
-         CREATE stock_transfer SET from_wh = type::thing({}), to_wh = type::thing({}), \
-         product = type::thing({}), variant = {}, quantity = {}, created_at = time::now();",
+         CREATE stock_transfer SET from_wh = type::record({}), to_wh = type::record({}), \
+         product = type::record({}), variant = {}, quantity = {}, created_at = time::now();",
         sq(&from_level),
         sq(&from_level),
         quantity,

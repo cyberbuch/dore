@@ -137,7 +137,7 @@ pub async fn import_ecb_rates(date: Option<&str>) -> Result<usize, String> {
         }
         let rate_id = format!("fx_rate:{}_{}", code, d.replace('-', ""));
         query(&format!(
-            "UPSERT type::thing({}) SET currency_code = {}, date = {}, rate = {}",
+            "UPSERT type::record({}) SET currency_code = {}, date = {}, rate = {}",
             sq(&rate_id),
             sq(code),
             sq(d),

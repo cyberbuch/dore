@@ -11,12 +11,12 @@ fn is_guest(user: &crate::models::User) -> bool {
     user.role == ROLE_GUEST
 }
 
-/// option<record> стойност: type::thing('...') или NONE.
+/// option<record> стойност: type::record('...') или NONE.
 #[cfg(feature = "server")]
 fn sq_rec_opt(value: &Option<String>) -> String {
     use crate::db_helpers::sq;
     match value {
-        Some(v) if !v.trim().is_empty() => format!("type::thing({})", sq(v)),
+        Some(v) if !v.trim().is_empty() => format!("type::record({})", sq(v)),
         _ => "NONE".to_string(),
     }
 }
@@ -33,7 +33,7 @@ async fn build_cart_item(product_id: &str, variant_id: Option<&str>, quantity: i
         format!("product:{}", product_id)
     };
     let rows = query(&format!(
-        "SELECT id, code, name, price_cents, stock_quantity, images, active FROM ONLY type::thing({})",
+        "SELECT id, code, name, price_cents, stock_quantity, images, active FROM ONLY type::record({})",
         sq(&pid)
     ))
     .await
@@ -49,7 +49,7 @@ async fn build_cart_item(product_id: &str, variant_id: Option<&str>, quantity: i
     let (price_cents, stock, variant_name): (i64, i64, Option<String>) = match variant_id {
         Some(v) if !v.is_empty() => {
             let vid = if v.contains(':') { v.to_string() } else { format!("variant:{}", v) };
-            let vrows = query(&format!("SELECT name, price_cents, stock_quantity FROM ONLY type::thing({})", sq(&vid)))
+            let vrows = query(&format!("SELECT name, price_cents, stock_quantity FROM ONLY type::record({})", sq(&vid)))
                 .await
                 .map_err(|e| e.to_string())?;
             match vrows.first() {
@@ -108,7 +108,7 @@ pub async fn cart_sync(token: String, items: Vec<OrderLineReq>) -> Result<Vec<Ca
 
     // Изтриваме старите редове и пишем новите в jedna транзакция.
     let mut stmts = vec![format!(
-        "DELETE FROM cart_item WHERE user = type::thing({}) AND (saved = false OR saved IS NONE);",
+        "DELETE FROM cart_item WHERE user = type::record({}) AND (saved = false OR saved IS NONE);",
         sq(&uid)
     )];
     for it in &items {
@@ -116,7 +116,7 @@ pub async fn cart_sync(token: String, items: Vec<OrderLineReq>) -> Result<Vec<Ca
             continue;
         }
         stmts.push(format!(
-            "CREATE cart_item SET user = type::thing({}), product = type::thing({}), variant = {}, quantity = {}, updated_at = time::now();",
+            "CREATE cart_item SET user = type::record({}), product = type::record({}), variant = {}, quantity = {}, updated_at = time::now();",
             sq(&uid),
             sq(&it.product_id),
             sq_rec_opt(&it.variant_id),
@@ -140,7 +140,7 @@ pub async fn cart_get(token: String) -> Result<Vec<CartItem>, ServerFnError> {
     let uid = user.id.clone().unwrap_or_default();
     let rows = query(&format!(
         "SELECT product, variant, quantity, updated_at FROM cart_item \
-         WHERE user = type::thing({}) AND (saved = false OR saved IS NONE) \
+         WHERE user = type::record({}) AND (saved = false OR saved IS NONE) \
          ORDER BY updated_at ASC",
         sq(&uid)
     ))
@@ -174,7 +174,7 @@ pub async fn cart_merge_local(token: String, local: Vec<OrderLineReq>) -> Result
 
     // Текущи server редове.
     let existing = query(&format!(
-        "SELECT id, product, variant, quantity FROM cart_item WHERE user = type::thing({})",
+        "SELECT id, product, variant, quantity FROM cart_item WHERE user = type::record({})",
         sq(&uid)
     ))
     .await
@@ -197,14 +197,14 @@ pub async fn cart_merge_local(token: String, local: Vec<OrderLineReq>) -> Result
                 let id = r.get("id").and_then(|i| i.as_str()).unwrap_or("");
                 let q = r.get("quantity").and_then(|q| q.as_i64()).unwrap_or(0) + l.quantity;
                 stmts.push(format!(
-                    "UPDATE type::thing({}) SET quantity = {}, updated_at = time::now();",
+                    "UPDATE type::record({}) SET quantity = {}, updated_at = time::now();",
                     sq(&id.to_string()),
                     q
                 ));
             }
             None => {
                 stmts.push(format!(
-                    "CREATE cart_item SET user = type::thing({}), product = type::thing({}), variant = {}, quantity = {}, updated_at = time::now();",
+                    "CREATE cart_item SET user = type::record({}), product = type::record({}), variant = {}, quantity = {}, updated_at = time::now();",
                     sq(&uid),
                     sq(&pid),
                     sq_rec_opt(&vid_norm),
@@ -232,7 +232,7 @@ pub async fn cart_saved_list(token: String) -> Result<Vec<CartItem>, ServerFnErr
     let uid = user.id.clone().unwrap_or_default();
     let rows = query(&format!(
         "SELECT product, variant, quantity, updated_at FROM cart_item \
-         WHERE user = type::thing({}) AND saved = true ORDER BY updated_at ASC",
+         WHERE user = type::record({}) AND saved = true ORDER BY updated_at ASC",
         sq(&uid)
     ))
     .await
@@ -282,12 +282,12 @@ pub async fn cart_save_item(
         .map(|v| if v.contains(':') { v } else { format!("variant:{}", v) });
 
     let vid_sql = match &vid {
-        Some(v) => format!("type::thing({})", sq(v)),
+        Some(v) => format!("type::record({})", sq(v)),
         None => "NONE".to_string(),
     };
     let rows = query(&format!(
         "UPDATE cart_item SET saved = {}, updated_at = time::now() \
-         WHERE user = type::thing({}) AND product = type::thing({}) \
+         WHERE user = type::record({}) AND product = type::record({}) \
          AND (variant = {} OR (variant IS NONE AND {} = 'NONE'));",
         saved,
         sq(&uid),
@@ -301,7 +301,7 @@ pub async fn cart_save_item(
     // Ако ред няма (местим от количката при guest или при липса) — създаваме.
     if rows.is_empty() && !saved {
         query(&format!(
-            "CREATE cart_item SET user = type::thing({}), product = type::thing({}), variant = {}, quantity = 1, saved = false, updated_at = time::now();",
+            "CREATE cart_item SET user = type::record({}), product = type::record({}), variant = {}, quantity = 1, saved = false, updated_at = time::now();",
             sq(&uid),
             sq(&pid),
             vid_sql
@@ -336,11 +336,11 @@ pub async fn cart_saved_remove(
         .filter(|v| !v.trim().is_empty())
         .map(|v| if v.contains(':') { v } else { format!("variant:{}", v) });
     let vid_sql = match &vid {
-        Some(v) => format!("type::thing({})", sq(v)),
+        Some(v) => format!("type::record({})", sq(v)),
         None => "NONE".to_string(),
     };
     query(&format!(
-        "DELETE FROM cart_item WHERE user = type::thing({}) AND product = type::thing({}) \
+        "DELETE FROM cart_item WHERE user = type::record({}) AND product = type::record({}) \
          AND (variant = {} OR (variant IS NONE AND {} = 'NONE')) AND saved = true;",
         sq(&uid),
         sq(&pid),

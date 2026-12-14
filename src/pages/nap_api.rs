@@ -147,7 +147,7 @@ pub async fn generate_nap_file(
             .await
             .map_err(ServerFnError::new)?;
         let inv_rows = query(&format!(
-            "SELECT date FROM invoice WHERE order_id = type::thing({}) LIMIT 1",
+            "SELECT date FROM invoice WHERE order_id = type::record({}) LIMIT 1",
             sq(&oid)
         ))
         .await
@@ -163,7 +163,7 @@ pub async fn generate_nap_file(
 
         // Начин на плащане: карта през Stripe = 2 (виртуален ПОС).
         let pay_rows = query(&format!(
-            "SELECT provider, provider_intent_id FROM payment WHERE order_id = type::thing({}) LIMIT 1",
+            "SELECT provider, provider_intent_id FROM payment WHERE order_id = type::record({}) LIMIT 1",
             sq(&oid)
         ))
         .await

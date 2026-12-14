@@ -44,7 +44,7 @@ async fn authenticate(headers: &HeaderMap) -> std::result::Result<String, Status
         .map(|s| s.to_string())
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let _ = query(&format!(
-        "UPDATE api_key SET last_used_at = time::now() WHERE id = type::thing({})",
+        "UPDATE api_key SET last_used_at = time::now() WHERE id = type::record({})",
         sq(&id)
     ))
     .await;

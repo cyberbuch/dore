@@ -67,7 +67,7 @@ pub async fn check_abandoned_carts() -> Result<usize> {
         }
         let dup = query(&format!(
             "SELECT count() FROM notification_event WHERE event_type = {} \
-             AND user_id = type::thing({}) AND created_at > time::now() - 24h GROUP ALL",
+             AND user_id = type::record({}) AND created_at > time::now() - 24h GROUP ALL",
             sq(EVENT_CART_REMINDER),
             sq(&uid)
         ))
@@ -121,7 +121,7 @@ pub async fn check_birthdays() -> Result<usize> {
         }
         let dup = query(&format!(
             "SELECT count() FROM notification_event WHERE event_type = {} \
-             AND user_id = type::thing({}) AND created_at > time::now() - 360d GROUP ALL",
+             AND user_id = type::record({}) AND created_at > time::now() - 360d GROUP ALL",
             sq(EVENT_BIRTHDAY),
             sq(&uid)
         ))

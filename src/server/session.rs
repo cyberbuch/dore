@@ -37,7 +37,7 @@ pub(crate) fn new_token() -> String {
 pub async fn issue(user_id: &str) -> Result<String, ServerFnError> {
     let token = new_token();
     query(&format!(
-        "CREATE session SET token = {}, user_id = type::thing({}), expires_at = time::now() + {}d, revoked = false",
+        "CREATE session SET token = {}, user_id = type::record({}), expires_at = time::now() + {}d, revoked = false",
         sq(&token),
         sq(user_id),
         SESSION_TTL_DAYS
@@ -85,7 +85,7 @@ pub async fn require_session(token: &str) -> Result<String, ServerFnError> {
         .ok_or_else(|| ServerFnError::new("err.session_invalid"))?;
 
     let urows = query(&format!(
-        "SELECT is_active FROM ONLY type::thing({})",
+        "SELECT is_active FROM ONLY type::record({})",
         sq(&user_id)
     ))
     .await

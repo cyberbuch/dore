@@ -376,7 +376,7 @@ async fn seed_catalog() -> Result<()> {
 
     for (code, name, desc, price_cents, stock, cat, rating, reviews) in products {
         query(&format!(
-            "CREATE product SET code = {}, name = {}, description = {}, price_cents = {}, stock_quantity = {}, reserved_quantity = 0, active = true, images = [], avg_rating = {}, review_count = {}, created_at = time::now(), category_id = type::thing('category:{}')",
+            "CREATE product SET code = {}, name = {}, description = {}, price_cents = {}, stock_quantity = {}, reserved_quantity = 0, active = true, images = [], avg_rating = {}, review_count = {}, created_at = time::now(), category_id = type::record('category:{}')",
             crate::db_helpers::sq(code),
             crate::db_helpers::sq(name),
             crate::db_helpers::sq(desc),

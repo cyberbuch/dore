@@ -149,7 +149,7 @@ pub async fn save_product(
         query(&format!(
             "UPDATE product SET name = {}, code = {}, description = {}, price_cents = {}, \
              stock_quantity = {}, images = {}, category_id = {}, active = {}, {} \
-             WHERE id = type::thing({})",
+             WHERE id = type::record({})",
             sq(name.trim()),
             sq(code.trim()),
             sq(description.trim()),
@@ -196,7 +196,7 @@ pub async fn save_product(
                 .filter_map(|v| v.id.clone().filter(|i| !i.is_empty()))
                 .collect();
             let existing = query(&format!(
-                "SELECT id FROM variant WHERE product_id = type::thing({})",
+                "SELECT id FROM variant WHERE product_id = type::record({})",
                 sq(&product_id)
             ))
             .await
@@ -204,7 +204,7 @@ pub async fn save_product(
             for v in existing.iter() {
                 if let Some(vid) = v.get("id").and_then(|x| x.as_str()) {
                     if !keep_ids.iter().any(|k| k == vid) {
-                        let _ = query(&format!("DELETE type::thing({})", sq(vid))).await;
+                        let _ = query(&format!("DELETE type::record({})", sq(vid))).await;
                     }
                 }
             }
@@ -222,7 +222,7 @@ pub async fn save_product(
                     Some(vid) if !vid.is_empty() => {
                         query(&format!(
                             "UPDATE variant SET name = {}, sku = {}, price_cents = {}, stock_quantity = {} \\
-                             WHERE id = type::thing({})",
+                             WHERE id = type::record({})",
                             sq(vname),
                             sku_sql,
                             price_sql,
@@ -234,7 +234,7 @@ pub async fn save_product(
                     }
                     _ => {
                         query(&format!(
-                            "CREATE variant SET product_id = type::thing({}), name = {}, sku = {}, \\
+                            "CREATE variant SET product_id = type::record({}), name = {}, sku = {}, \\
                              price_cents = {}, stock_quantity = {}, reserved_quantity = 0",
                             sq(&product_id),
                             sq(vname),
@@ -265,7 +265,7 @@ pub async fn list_variants(
     use crate::db_helpers::sq;
     crate::server::guard::require_perm(&token, "catalog").await?;
     let rows = query(&format!(
-        "SELECT * FROM variant WHERE product_id = type::thing({}) ORDER BY name ASC",
+        "SELECT * FROM variant WHERE product_id = type::record({}) ORDER BY name ASC",
         sq(&product_id)
     ))
     .await
@@ -299,7 +299,7 @@ pub async fn delete_product(token: String, id: String) -> Result<(), ServerFnErr
     use crate::db_helpers::sq;
 
     crate::server::guard::require_perm(&token, "catalog").await?;
-    query(&format!("DELETE product WHERE id = type::thing({})", sq(&id)))
+    query(&format!("DELETE product WHERE id = type::record({})", sq(&id)))
         .await
         .map_err(ServerFnError::new)?;
     crate::server::guard::log_admin_action(&token, "product.delete", &id, "").await;
@@ -320,7 +320,7 @@ pub async fn add_product_stock(
         return Err(ServerFnError::new("err.validation"));
     }
     let rows = query(&format!(
-        "UPDATE product SET stock_quantity = stock_quantity + {} WHERE id = type::thing({})",
+        "UPDATE product SET stock_quantity = stock_quantity + {} WHERE id = type::record({})",
         quantity,
         sq(&id)
     ))
@@ -336,7 +336,7 @@ pub async fn add_product_stock(
     {
         Some(level) => {
             query(&format!(
-                "UPDATE type::thing({}) SET quantity = quantity + {}",
+                "UPDATE type::record({}) SET quantity = quantity + {}",
                 sq(&level),
                 quantity
             ))
@@ -345,7 +345,7 @@ pub async fn add_product_stock(
         }
         None => {
             query(&format!(
-                "CREATE stock_level SET warehouse = type::thing({}), product = type::thing({}), \
+                "CREATE stock_level SET warehouse = type::record({}), product = type::record({}), \
                  variant = NONE, quantity = {}",
                 sq(&wh),
                 sq(&id),
@@ -380,7 +380,7 @@ pub async fn save_category(
 
     let rows = if let Some(cid) = id.filter(|i| !i.is_empty()) {
         query(&format!(
-            "UPDATE category SET name = {}, slug = {}, description = {} WHERE id = type::thing({})",
+            "UPDATE category SET name = {}, slug = {}, description = {} WHERE id = type::record({})",
             sq(name.trim()),
             sq(slug.trim()),
             sq(description.trim()),
@@ -418,7 +418,7 @@ pub async fn delete_category(token: String, id: String) -> Result<(), ServerFnEr
     use crate::db_helpers::sq;
 
     crate::server::guard::require_perm(&token, "catalog").await?;
-    query(&format!("DELETE category WHERE id = type::thing({})", sq(&id)))
+    query(&format!("DELETE category WHERE id = type::record({})", sq(&id)))
         .await
         .map_err(ServerFnError::new)?;
     Ok(())
@@ -504,7 +504,7 @@ pub async fn save_coupon(
 
     let rows = if let Some(cid) = id.filter(|i| !i.is_empty()) {
         query(&format!(
-            "UPDATE coupon SET {} WHERE id = type::thing({})",
+            "UPDATE coupon SET {} WHERE id = type::record({})",
             fields,
             sq(&cid)
         ))
@@ -530,7 +530,7 @@ pub async fn delete_coupon(token: String, id: String) -> Result<(), ServerFnErro
     use crate::db_helpers::sq;
 
     crate::server::guard::require_perm(&token, "catalog").await?;
-    query(&format!("DELETE coupon WHERE id = type::thing({})", sq(&id)))
+    query(&format!("DELETE coupon WHERE id = type::record({})", sq(&id)))
         .await
         .map_err(ServerFnError::new)?;
     crate::server::guard::log_admin_action(&token, "coupon.delete", &id, "").await;
@@ -640,7 +640,7 @@ pub async fn set_order_status(
         ""
     };
     query(&format!(
-        "UPDATE orders SET status = {}{} WHERE id = type::thing({})",
+        "UPDATE orders SET status = {}{} WHERE id = type::record({})",
         sq(&status),
         paid_extra,
         sq(&id)
@@ -659,7 +659,7 @@ pub async fn set_order_status(
     if status == "cancelled" {
         let reservations = query(&format!(
             "SELECT id, product_id, variant_id, quantity, status, level FROM stock_reservation \
-             WHERE order_id = type::thing({}) AND status IN ['active', 'committed']",
+             WHERE order_id = type::record({}) AND status IN ['active', 'committed']",
             sq(&id)
         ))
         .await
@@ -678,7 +678,7 @@ pub async fn set_order_status(
             let table = if vid.is_some() { "variant" } else { "product" };
             if st == "committed" {
                 stmts.push(format!(
-                    "UPDATE {} SET stock_quantity = stock_quantity + {} WHERE id = type::thing({})",
+                    "UPDATE {} SET stock_quantity = stock_quantity + {} WHERE id = type::record({})",
                     table,
                     qty,
                     sq(&target)
@@ -686,7 +686,7 @@ pub async fn set_order_status(
                 // MSI: стоката се връща в нивото на разпределилия склад.
                 if let Some(level) = r.get("level").and_then(|v| v.as_str()) {
                     stmts.push(format!(
-                        "UPDATE type::thing({}) SET quantity = quantity + {}",
+                        "UPDATE type::record({}) SET quantity = quantity + {}",
                         sq(level),
                         qty
                     ));
@@ -694,7 +694,7 @@ pub async fn set_order_status(
             } else {
                 stmts.push(format!(
                     "UPDATE {} SET reserved_quantity = reserved_quantity - {} \
-                     WHERE id = type::thing({}) AND reserved_quantity >= {}",
+                     WHERE id = type::record({}) AND reserved_quantity >= {}",
                     table,
                     qty,
                     sq(&target),
@@ -702,7 +702,7 @@ pub async fn set_order_status(
                 ));
             }
             stmts.push(format!(
-                "UPDATE stock_reservation SET status = 'released' WHERE id = type::thing({})",
+                "UPDATE stock_reservation SET status = 'released' WHERE id = type::record({})",
                 sq(&rid)
             ));
         }
@@ -1221,7 +1221,7 @@ pub async fn econt_create_shipment(
         .map_err(ServerFnError::new)?;
     crate::db::query(&format!(
         "UPDATE orders SET shipping_carrier = 'econt', shipping_num = {}, shipping_pdf = {} \
-         WHERE id = type::thing({})",
+         WHERE id = type::record({})",
         sq(&shipment.loading_num),
         sq(&shipment.pdf_url),
         sq(&order_id)
@@ -1284,7 +1284,7 @@ pub async fn econt_cancel_shipment(token: String, order_id: String) -> Result<()
         .map_err(ServerFnError::new)?;
     crate::db::query(&format!(
         "UPDATE orders SET shipping_num = NONE, shipping_pdf = NONE, shipping_carrier = NONE \
-         WHERE id = type::thing({})",
+         WHERE id = type::record({})",
         crate::db_helpers::sq(&order_id)
     ))
     .await
@@ -1456,7 +1456,7 @@ pub async fn speedy_create_shipment(
         .map_err(ServerFnError::new)?;
     crate::db::query(&format!(
         "UPDATE orders SET shipping_carrier = 'speedy', shipping_num = {}, \
-         shipping_parcel_id = {}, shipping_pdf = {} WHERE id = type::thing({})",
+         shipping_parcel_id = {}, shipping_pdf = {} WHERE id = type::record({})",
         sq(&shipment.shipment_id),
         sq(&shipment.parcel_id),
         sq(&shipment.shipment_id),
@@ -1517,7 +1517,7 @@ pub async fn speedy_cancel_shipment(token: String, order_id: String) -> Result<(
         .map_err(ServerFnError::new)?;
     crate::db::query(&format!(
         "UPDATE orders SET shipping_num = NONE, shipping_parcel_id = NONE, \
-         shipping_pdf = NONE, shipping_carrier = NONE WHERE id = type::thing({})",
+         shipping_pdf = NONE, shipping_carrier = NONE WHERE id = type::record({})",
         sq(&order_id)
     ))
     .await
@@ -1667,7 +1667,7 @@ pub async fn boxnow_create_shipment(
         .map_err(ServerFnError::new)?;
     crate::db::query(&format!(
         "UPDATE orders SET shipping_carrier = 'boxnow', shipping_num = {}, \
-         shipping_parcel_id = {} WHERE id = type::thing({})",
+         shipping_parcel_id = {} WHERE id = type::record({})",
         sq(&shipment.reference_number),
         sq(&shipment.parcel_id),
         sq(&order_id)
@@ -1709,7 +1709,7 @@ pub async fn boxnow_cancel_shipment(token: String, order_id: String) -> Result<(
         .map_err(ServerFnError::new)?;
     crate::db::query(&format!(
         "UPDATE orders SET shipping_num = NONE, shipping_parcel_id = NONE, \
-         shipping_pdf = NONE, shipping_carrier = NONE WHERE id = type::thing({})",
+         shipping_pdf = NONE, shipping_carrier = NONE WHERE id = type::record({})",
         sq(&order_id)
     ))
     .await
@@ -2091,7 +2091,7 @@ pub async fn ai_generate_seo(
     crate::server::guard::require_admin(&token).await?;
     let settings = load_ai_settings().await.map_err(ServerFnError::new)?;
     let rows = query(&format!(
-        "SELECT * FROM product WHERE id = type::thing({}) LIMIT 1",
+        "SELECT * FROM product WHERE id = type::record({}) LIMIT 1",
         sq(&product_id)
     ))
     .await
@@ -2128,7 +2128,7 @@ pub async fn ai_generate_seo(
     sets.push(format!("{} = {}", desc_key, sq(&seo.description)));
     sets.push(format!("{} = {}", kw_key, sq(&seo.keywords)));
     query(&format!(
-        "UPDATE product SET {} WHERE id = type::thing({})",
+        "UPDATE product SET {} WHERE id = type::record({})",
         sets.join(", "),
         sq(&product_id)
     ))
@@ -2149,7 +2149,7 @@ pub async fn ai_translate_product(
     crate::server::guard::require_admin(&token).await?;
     let settings = load_ai_settings().await.map_err(ServerFnError::new)?;
     let rows = query(&format!(
-        "SELECT * FROM product WHERE id = type::thing({}) LIMIT 1",
+        "SELECT * FROM product WHERE id = type::record({}) LIMIT 1",
         sq(&product_id)
     ))
     .await
@@ -2199,7 +2199,7 @@ pub async fn ai_translate_product(
         )
     };
     query(&format!(
-        "UPDATE product SET {} WHERE id = type::thing({})",
+        "UPDATE product SET {} WHERE id = type::record({})",
         sets,
         sq(&product_id)
     ))
@@ -2390,7 +2390,7 @@ pub async fn admin_set_user_active(
         return Err(ServerFnError::new("err.cannot_modify_self"));
     }
     query(&format!(
-        "UPDATE user SET is_active = {} WHERE id = type::thing({})",
+        "UPDATE user SET is_active = {} WHERE id = type::record({})",
         active,
         sq(&user_id)
     ))
@@ -2398,7 +2398,7 @@ pub async fn admin_set_user_active(
     .map_err(ServerFnError::new)?;
     if !active {
         query(&format!(
-            "UPDATE session SET revoked = true WHERE user_id = type::thing({})",
+            "UPDATE session SET revoked = true WHERE user_id = type::record({})",
             sq(&user_id)
         ))
         .await
@@ -2436,7 +2436,7 @@ pub async fn set_user_role(
         return Err(ServerFnError::new("err.validation"));
     }
     query(&format!(
-        "UPDATE user SET role = {} WHERE id = type::thing({})",
+        "UPDATE user SET role = {} WHERE id = type::record({})",
         sq(&role),
         sq(&user_id)
     ))
@@ -2464,7 +2464,7 @@ pub async fn admin_bulk_delete_products(
     for id in ids.iter().filter(|i| !i.is_empty()) {
         // Не трием продукти, които участват в поръчки (историята остава).
         let used = query(&format!(
-            "SELECT count() FROM order_line WHERE product_id = type::thing({}) GROUP ALL",
+            "SELECT count() FROM order_line WHERE product_id = type::record({}) GROUP ALL",
             sq(id)
         ))
         .await
@@ -2478,12 +2478,12 @@ pub async fn admin_bulk_delete_products(
             continue;
         }
         query(&format!(
-            "DELETE variant WHERE product_id = type::thing({})",
+            "DELETE variant WHERE product_id = type::record({})",
             sq(id)
         ))
         .await
         .map_err(ServerFnError::new)?;
-        query(&format!("DELETE type::thing({})", sq(id)))
+        query(&format!("DELETE type::record({})", sq(id)))
             .await
             .map_err(ServerFnError::new)?;
         deleted += 1;
@@ -2507,7 +2507,7 @@ pub async fn admin_bulk_set_products_active(
     let in_list = ids
         .iter()
         .filter(|i| !i.is_empty())
-        .map(|id| format!("type::thing({})", sq(id)))
+        .map(|id| format!("type::record({})", sq(id)))
         .collect::<Vec<_>>()
         .join(", ");
     if in_list.is_empty() {
@@ -2539,7 +2539,7 @@ pub async fn admin_bulk_set_order_status(
     let mut changed = 0usize;
     for id in ids.iter().filter(|i| !i.is_empty()) {
         let rows = query(&format!(
-            "SELECT status FROM ONLY type::thing({})",
+            "SELECT status FROM ONLY type::record({})",
             sq(id)
         ))
         .await
@@ -2554,7 +2554,7 @@ pub async fn admin_bulk_set_order_status(
             continue;
         }
         query(&format!(
-            "UPDATE orders SET status = {} WHERE id = type::thing({})",
+            "UPDATE orders SET status = {} WHERE id = type::record({})",
             sq(&status),
             sq(id)
         ))
@@ -2693,7 +2693,7 @@ pub async fn admin_import_products_csv(
         let cat_sql = if cat.is_empty() {
             "NONE".to_string()
         } else {
-            format!("type::thing({})", sq(&format!("category:{}", cat)))
+            format!("type::record({})", sq(&format!("category:{}", cat)))
         };
 
         let existing = query(&format!(
@@ -2705,7 +2705,7 @@ pub async fn admin_import_products_csv(
         if let Some(v) = existing.first() {
             let pid = v.get("id").and_then(|x| x.as_str()).unwrap_or("");
             query(&format!(
-                "UPDATE product SET name = {}, description = {}, price_cents = {}, stock_quantity = {}, active = {}, category_id = {} WHERE id = type::thing({})",
+                "UPDATE product SET name = {}, description = {}, price_cents = {}, stock_quantity = {}, active = {}, category_id = {} WHERE id = type::record({})",
                 sq(name),
                 sq(&desc),
                 price_cents,
@@ -2841,7 +2841,7 @@ pub async fn dashboard_charts(token: String, days: i64) -> Result<ChartData, Ser
     if !ids.is_empty() {
         let id_list = ids
             .iter()
-            .map(|id| format!("type::thing({})", sq(id)))
+            .map(|id| format!("type::record({})", sq(id)))
             .collect::<Vec<_>>()
             .join(", ");
         let line_rows = query(&format!(
@@ -2866,7 +2866,7 @@ pub async fn dashboard_charts(token: String, days: i64) -> Result<ChartData, Ser
         rows.truncate(5);
         for (pid, (qty, revenue, _count)) in rows {
             let name_rows = query(&format!(
-                "SELECT name FROM ONLY type::thing({})",
+                "SELECT name FROM ONLY type::record({})",
                 sq(&pid)
             ))
             .await
@@ -2928,7 +2928,7 @@ pub async fn admin_create_order(
             continue;
         }
         let rows = query(&format!(
-            "SELECT price_cents, active FROM ONLY type::thing({})",
+            "SELECT price_cents, active FROM ONLY type::record({})",
             sq(&pid)
         ))
         .await
@@ -2975,25 +2975,25 @@ pub async fn admin_create_order(
     let script = format!(
         "LET $uid = {};\n\
          LET $lines = {};\n\
-         LET $order = type::thing('{}');\n\
-         CREATE {} SET code = {}, user_id = type::thing($uid), status = '{}', \
+         LET $order = type::record('{}');\n\
+         CREATE {} SET code = {}, user_id = type::record($uid), status = '{}', \
          total_cents = {}, discount_cents = 0, shipping_cents = 0, final_cents = {}, \
          coupon_code = NONE, address = {}, buyer = NONE, vies_valid = NONE, vies_name = NONE, \
          created_at = time::now();\n\
          FOR $line IN $lines {{\n\
              LET $pid = $line.id;\n\
              LET $qty = $line.qty;\n\
-             LET $before = type::thing($pid).stock_quantity;\n\
+             LET $qty_before = type::record($pid).stock_quantity;\n\
              UPDATE product SET stock_quantity = stock_quantity - $qty \
-                 WHERE id = type::thing($pid) AND stock_quantity >= $qty;\n\
-             LET $after = type::thing($pid).stock_quantity;\n\
-             IF $after - $before != -$qty {{ THROW 'err.insufficient_stock'; }};\n\
-             UPDATE type::thing($line.level) SET quantity = quantity - $qty;\n\
-             CREATE order_line SET order_id = $order, product_id = type::thing($pid), \
+                 WHERE id = type::record($pid) AND stock_quantity >= $qty;\n\
+             LET $qty_after = type::record($pid).stock_quantity;\n\
+             IF $qty_after - $qty_before != -$qty {{ THROW 'err.insufficient_stock'; }};\n\
+             UPDATE type::record($line.level) SET quantity = quantity - $qty;\n\
+             CREATE order_line SET order_id = $order, product_id = type::record($pid), \
                  variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
-             CREATE stock_reservation SET order_id = $order, product_id = type::thing($pid), \
+             CREATE stock_reservation SET order_id = $order, product_id = type::record($pid), \
                  variant_id = NONE, quantity = $qty, status = 'committed', \
-                 warehouse = type::thing($line.wh), level = type::thing($line.level), \
+                 warehouse = type::record($line.wh), level = type::record($line.level), \
                  expires_at = time::now() + 3650d;\n\
          }};",
         sq(&user_id),

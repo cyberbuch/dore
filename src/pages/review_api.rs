@@ -36,7 +36,7 @@ async fn has_paid_order_with(product_id: &str, uid: &str) -> bool {
     use crate::db_helpers::sq;
     // Две стъпки: IN (subquery) с record-и не match-ва в SurrealDB.
     let orders = query(&format!(
-        "SELECT id FROM orders WHERE user_id = type::thing({}) AND status IN ['paid', 'in-progress', 'done']",
+        "SELECT id FROM orders WHERE user_id = type::record({}) AND status IN ['paid', 'in-progress', 'done']",
         sq(uid)
     ))
     .await
@@ -47,11 +47,11 @@ async fn has_paid_order_with(product_id: &str, uid: &str) -> bool {
     let ids = orders
         .iter()
         .filter_map(|v| v.get("id").and_then(|x| x.as_str()))
-        .map(|i| format!("type::thing({})", sq(i)))
+        .map(|i| format!("type::record({})", sq(i)))
         .collect::<Vec<_>>()
         .join(", ");
     let rows = query(&format!(
-        "SELECT count() FROM order_line WHERE product_id = type::thing({}) AND order_id IN [{}] GROUP ALL",
+        "SELECT count() FROM order_line WHERE product_id = type::record({}) AND order_id IN [{}] GROUP ALL",
         sq(product_id),
         ids
     ))
@@ -70,7 +70,7 @@ async fn refresh_product_rating(product_id: &str) -> Result<(), String> {
 
     let rows = query(&format!(
         "SELECT count() AS cnt, math::mean(rating) AS avg FROM review \
-         WHERE product_id = type::thing({}) AND approved = true GROUP ALL",
+         WHERE product_id = type::record({}) AND approved = true GROUP ALL",
         sq(product_id)
     ))
     .await
@@ -86,7 +86,7 @@ async fn refresh_product_rating(product_id: &str) -> Result<(), String> {
         .unwrap_or((0, 0.0));
 
     query(&format!(
-        "UPDATE product SET avg_rating = {}, review_count = {} WHERE id = type::thing({})",
+        "UPDATE product SET avg_rating = {}, review_count = {} WHERE id = type::record({})",
         avg,
         count,
         sq(product_id)
@@ -113,7 +113,7 @@ pub async fn list_reviews(
     use crate::db_helpers::sq;
 
     let count_rows = query(&format!(
-        "SELECT count() FROM review WHERE product_id = type::thing({}) AND approved = true GROUP ALL",
+        "SELECT count() FROM review WHERE product_id = type::record({}) AND approved = true GROUP ALL",
         sq(&product_id)
     ))
     .await
@@ -133,7 +133,7 @@ pub async fn list_reviews(
     let skip = (page - 1) * limit;
 
     let rows = query(&format!(
-        "SELECT * FROM review WHERE product_id = type::thing({}) AND approved = true \
+        "SELECT * FROM review WHERE product_id = type::record({}) AND approved = true \
          ORDER BY created_at DESC LIMIT {} START {}",
         sq(&product_id),
         limit,
@@ -172,7 +172,7 @@ pub async fn create_review(
 
     // Една рецензия на потребител и продукт — повторен опит обновява.
     let existing = query(&format!(
-        "SELECT id FROM review WHERE user_id = type::thing({}) AND product_id = type::thing({}) LIMIT 1",
+        "SELECT id FROM review WHERE user_id = type::record({}) AND product_id = type::record({}) LIMIT 1",
         sq(&uid),
         sq(&product_id)
     ))
@@ -182,7 +182,7 @@ pub async fn create_review(
     let rows = if let Some(row) = existing.first() {
         let rid = row.get("id").and_then(|x| x.as_str()).unwrap_or("");
         query(&format!(
-            "UPDATE review SET rating = {}, comment = {}, author = {}, approved = false WHERE id = type::thing({})",
+            "UPDATE review SET rating = {}, comment = {}, author = {}, approved = false WHERE id = type::record({})",
             rating,
             sq(comment.trim()),
             sq(&author),
@@ -193,7 +193,7 @@ pub async fn create_review(
     } else {
         let verified = has_paid_order_with(&product_id, &uid).await;
         query(&format!(
-            "CREATE review SET user_id = type::thing({}), product_id = type::thing({}), \
+            "CREATE review SET user_id = type::record({}), product_id = type::record({}), \
              rating = {}, comment = {}, author = {}, approved = false, verified = {}, created_at = time::now()",
             sq(&uid),
             sq(&product_id),
@@ -232,7 +232,7 @@ pub async fn update_review(
     }
 
     let owned = query(&format!(
-        "SELECT id FROM review WHERE id = type::thing({}) AND user_id = type::thing({}) LIMIT 1",
+        "SELECT id FROM review WHERE id = type::record({}) AND user_id = type::record({}) LIMIT 1",
         sq(&review_id),
         sq(&uid)
     ))
@@ -243,7 +243,7 @@ pub async fn update_review(
     }
 
     let rows = query(&format!(
-        "UPDATE review SET rating = {}, comment = {}, approved = false WHERE id = type::thing({})",
+        "UPDATE review SET rating = {}, comment = {}, approved = false WHERE id = type::record({})",
         rating,
         sq(comment.trim()),
         sq(&review_id)
@@ -279,14 +279,14 @@ pub async fn delete_review(token: String, review_id: String) -> Result<(), Serve
     let is_admin = user.role == crate::models::ROLE_ADMIN;
     let rows = if is_admin {
         query(&format!(
-            "SELECT product_id FROM review WHERE id = type::thing({}) LIMIT 1",
+            "SELECT product_id FROM review WHERE id = type::record({}) LIMIT 1",
             sq(&review_id)
         ))
         .await
         .map_err(ServerFnError::new)?
     } else {
         query(&format!(
-            "SELECT product_id FROM review WHERE id = type::thing({}) AND user_id = type::thing({}) LIMIT 1",
+            "SELECT product_id FROM review WHERE id = type::record({}) AND user_id = type::record({}) LIMIT 1",
             sq(&review_id),
             sq(&uid)
         ))
@@ -302,7 +302,7 @@ pub async fn delete_review(token: String, review_id: String) -> Result<(), Serve
         return Err(ServerFnError::new("err.forbidden"));
     }
 
-    query(&format!("DELETE review WHERE id = type::thing({})", sq(&review_id)))
+    query(&format!("DELETE review WHERE id = type::record({})", sq(&review_id)))
         .await
         .map_err(ServerFnError::new)?;
     refresh_product_rating(&pid.unwrap())
@@ -385,7 +385,7 @@ pub async fn admin_list_reviews(
         .collect();
     let mut prods: std::collections::HashMap<String, (String, String)> = Default::default();
     if !pids.is_empty() {
-        let list = pids.iter().map(|i| format!("type::thing({})", sq(i))).collect::<Vec<_>>().join(", ");
+        let list = pids.iter().map(|i| format!("type::record({})", sq(i))).collect::<Vec<_>>().join(", ");
         if let Ok(pr) = query(&format!("SELECT id, code, name FROM product WHERE id IN [{}]", list)).await {
             for v in pr.iter() {
                 if let Some(id) = v.get("id").and_then(|x| x.as_str()) {
@@ -402,7 +402,7 @@ pub async fn admin_list_reviews(
     }
     let mut users: std::collections::HashMap<String, String> = Default::default();
     if !uids.is_empty() {
-        let list = uids.iter().map(|i| format!("type::thing({})", sq(i))).collect::<Vec<_>>().join(", ");
+        let list = uids.iter().map(|i| format!("type::record({})", sq(i))).collect::<Vec<_>>().join(", ");
         if let Ok(ur) = query(&format!("SELECT id, email FROM user WHERE id IN [{}]", list)).await {
             for v in ur.iter() {
                 if let Some(id) = v.get("id").and_then(|x| x.as_str()) {
@@ -458,7 +458,7 @@ pub async fn admin_set_review_approved(
 
     crate::server::guard::require_perm(&token, "content").await?;
     let rows = query(&format!(
-        "UPDATE review SET approved = {} WHERE id = type::thing({}) RETURN AFTER",
+        "UPDATE review SET approved = {} WHERE id = type::record({}) RETURN AFTER",
         approved,
         sq(&review_id)
     ))

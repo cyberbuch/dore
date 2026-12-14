@@ -101,7 +101,7 @@ pub async fn api_key_revoke(token: String, id: String) -> Result<(), ServerFnErr
 
     crate::server::guard::require_admin(&token).await?;
     query(&format!(
-        "UPDATE api_key SET active = false WHERE id = type::thing({})",
+        "UPDATE api_key SET active = false WHERE id = type::record({})",
         sq(&id)
     ))
     .await
@@ -183,7 +183,7 @@ pub async fn webhook_save(
 
     match id.as_deref().filter(|i| !i.trim().is_empty()) {
         Some(existing) => query(&format!(
-            "UPDATE webhook_sub SET url = {}, secret = {}, events = {} WHERE id = type::thing({})",
+            "UPDATE webhook_sub SET url = {}, secret = {}, events = {} WHERE id = type::record({})",
             sq(&url),
             sq(secret.trim()),
             events_sql,
@@ -218,7 +218,7 @@ pub async fn webhook_delete(token: String, id: String) -> Result<(), ServerFnErr
 
     crate::server::guard::require_admin(&token).await?;
     query(&format!(
-        "DELETE webhook_sub WHERE id = type::thing({})",
+        "DELETE webhook_sub WHERE id = type::record({})",
         sq(&id)
     ))
     .await
@@ -235,7 +235,7 @@ pub async fn webhook_test(token: String, id: String) -> Result<(), ServerFnError
 
     crate::server::guard::require_admin(&token).await?;
     query(&format!(
-        "CREATE webhook_delivery SET sub_id = type::thing({}), event = 'ping', \
+        "CREATE webhook_delivery SET sub_id = type::record({}), event = 'ping', \
          payload = '{{\"event\":\"ping\",\"test\":true}}', status = 'pending', \
          attempts = 0, next_attempt_at = time::now(), created_at = time::now()",
         sq(&id)

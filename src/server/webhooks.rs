@@ -60,7 +60,7 @@ async fn enqueue(event: &str, order_id: &str) -> Result<usize, crate::error::App
             continue;
         }
         query(&format!(
-            "CREATE webhook_delivery SET sub_id = type::thing({}), event = {}, \
+            "CREATE webhook_delivery SET sub_id = type::record({}), event = {}, \
              payload = {}, status = 'pending', attempts = 0, \
              next_attempt_at = time::now(), created_at = time::now()",
             sq(sid),
@@ -110,7 +110,7 @@ pub async fn process_pending_deliveries(batch: i64) -> Result<usize, crate::erro
         }
 
         let sub_rows = query(&format!(
-            "SELECT url, secret FROM ONLY type::thing({})",
+            "SELECT url, secret FROM ONLY type::record({})",
             sq(&sub_id)
         ))
         .await?;
@@ -166,7 +166,7 @@ async fn retry_or_fail(id: &str, attempts: i64, error: &str) -> Result<(), crate
         let delay = 60 * 2i64.pow(next as u32);
         query(&format!(
             "UPDATE webhook_delivery SET status = 'pending', attempts = {}, \
-             next_attempt_at = time::now() + {}s, last_error = {} WHERE id = type::thing({})",
+             next_attempt_at = time::now() + {}s, last_error = {} WHERE id = type::record({})",
             next,
             delay,
             sq(error),
@@ -189,7 +189,7 @@ async fn mark(
         format!("last_error = {}", sq(error))
     };
     query(&format!(
-        "UPDATE webhook_delivery SET status = {}, attempts = {}, {} WHERE id = type::thing({})",
+        "UPDATE webhook_delivery SET status = {}, attempts = {}, {} WHERE id = type::record({})",
         sq(status),
         attempts,
         err_sql,

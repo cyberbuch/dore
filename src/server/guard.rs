@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 /// Зарежда потребителя по идентификатор.
 pub async fn load_user(user_id: &str) -> Result<User, ServerFnError> {
     let rows = query(&format!(
-        "SELECT * FROM ONLY type::thing({})",
+        "SELECT * FROM ONLY type::record({})",
         sq(user_id)
     ))
     .await
@@ -61,7 +61,7 @@ pub async fn log_admin_action(token: &str, action: &str, target: &str, details: 
         }
     };
     let stmt = format!(
-        "CREATE admin_action SET user_id = type::thing({}), user_email = {}, action = {}, \
+        "CREATE admin_action SET user_id = type::record({}), user_email = {}, action = {}, \
          target = {}, details = {}, created_at = time::now()",
         crate::db_helpers::sq(&user_id),
         crate::db_helpers::sq(&user_email),

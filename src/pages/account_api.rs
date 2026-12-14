@@ -30,7 +30,7 @@ pub async fn list_addresses(token: String) -> Result<Vec<Address>, ServerFnError
     let user = crate::server::guard::require_user(&token).await?;
     let uid = user.id.clone().unwrap_or_default();
     let rows = query(&format!(
-        "SELECT * FROM address WHERE user_id = type::thing({}) \
+        "SELECT * FROM address WHERE user_id = type::record({}) \
          ORDER BY is_default DESC, created_at ASC",
         crate::db_helpers::sq(&uid)
     ))
@@ -61,7 +61,7 @@ pub async fn create_address(
 
     // Първият адрес автоматично става по подразбиране — удобство; после само ръчно.
     let existing = query(&format!(
-        "SELECT count() FROM address WHERE user_id = type::thing({}) GROUP ALL",
+        "SELECT count() FROM address WHERE user_id = type::record({}) GROUP ALL",
         sq(&uid)
     ))
     .await
@@ -74,7 +74,7 @@ pub async fn create_address(
     let is_default = count == 0;
 
     let rows = query(&format!(
-        "CREATE address SET user_id = type::thing({}), name = {}, phone = {}, street = {}, \
+        "CREATE address SET user_id = type::record({}), name = {}, phone = {}, street = {}, \
          city = {}, country = {}, is_default = {}",
         sq(&uid),
         sq(name.trim()),
@@ -108,7 +108,7 @@ pub async fn update_address(
     let user = crate::server::guard::require_user(&token).await?;
     let uid = user.id.clone().unwrap_or_default();
     let owned = query(&format!(
-        "SELECT id FROM address WHERE id = type::thing({}) AND user_id = type::thing({}) LIMIT 1",
+        "SELECT id FROM address WHERE id = type::record({}) AND user_id = type::record({}) LIMIT 1",
         sq(&id),
         sq(&uid)
     ))
@@ -120,7 +120,7 @@ pub async fn update_address(
 
     let rows = query(&format!(
         "UPDATE address SET name = {}, phone = {}, street = {}, city = {}, country = {} \
-         WHERE id = type::thing({})",
+         WHERE id = type::record({})",
         sq(name.trim()),
         sq(phone.trim()),
         sq(street.trim()),
@@ -144,7 +144,7 @@ pub async fn delete_address(token: String, id: String) -> Result<(), ServerFnErr
     let user = crate::server::guard::require_user(&token).await?;
     let uid = user.id.clone().unwrap_or_default();
     query(&format!(
-        "DELETE address WHERE id = type::thing({}) AND user_id = type::thing({})",
+        "DELETE address WHERE id = type::record({}) AND user_id = type::record({})",
         sq(&id),
         sq(&uid)
     ))
@@ -163,11 +163,11 @@ pub async fn set_default_address(token: String, id: String) -> Result<(), Server
 
     let statements = vec![
         format!(
-            "UPDATE address SET is_default = false WHERE user_id = type::thing({})",
+            "UPDATE address SET is_default = false WHERE user_id = type::record({})",
             sq(&uid)
         ),
         format!(
-            "UPDATE address SET is_default = true WHERE id = type::thing({}) AND user_id = type::thing({})",
+            "UPDATE address SET is_default = true WHERE id = type::record({}) AND user_id = type::record({})",
             sq(&id),
             sq(&uid)
         ),
@@ -206,7 +206,7 @@ pub async fn change_password(
     let new_hash = bcrypt::hash(&new_password, 12)
         .map_err(|_| ServerFnError::new("err.generic"))?;
     query(&format!(
-        "UPDATE user SET password_hash = '{}', must_change_password = false WHERE id = type::thing({})",
+        "UPDATE user SET password_hash = '{}', must_change_password = false WHERE id = type::record({})",
         new_hash.replace('\\', "\\\\").replace('\'', "\\'"),
         sq(&uid)
     ))
@@ -215,7 +215,7 @@ pub async fn change_password(
     // Сигурност: при смяна на паролата останалите сесии се
     // отнемат (текущата остава валидна).
     query(&format!(
-        "UPDATE session SET revoked = true WHERE user_id = type::thing({}) AND token != {}",
+        "UPDATE session SET revoked = true WHERE user_id = type::record({}) AND token != {}",
         sq(&uid),
         sq(&token)
     ))
@@ -234,7 +234,7 @@ async fn orders_page(
     use crate::db::query;
     use crate::db_helpers::sq;
 
-    let mut clauses = vec![format!("user_id = type::thing({})", sq(uid))];
+    let mut clauses = vec![format!("user_id = type::record({})", sq(uid))];
     if let Some(s) = status.filter(|s| !s.trim().is_empty()) {
         clauses.push(format!("status = {}", sq(s)));
     }
@@ -325,14 +325,14 @@ pub async fn cancel_order(token: String, id: String) -> Result<Order, ServerFnEr
 
     let res_rows = query(&format!(
         "SELECT id, product_id, quantity FROM stock_reservation \
-         WHERE order_id = type::thing({}) AND status = 'active'",
+         WHERE order_id = type::record({}) AND status = 'active'",
         sq(&order.id)
     ))
     .await
     .map_err(ServerFnError::new)?;
 
     let mut statements: Vec<String> = vec![format!(
-        "UPDATE orders SET status = '{}' WHERE id = type::thing({})",
+        "UPDATE orders SET status = '{}' WHERE id = type::record({})",
         ORDER_STATUS_CANCELLED,
         sq(&order.id)
     )];
@@ -342,13 +342,13 @@ pub async fn cancel_order(token: String, id: String) -> Result<Order, ServerFnEr
         let qty = v.get("quantity").and_then(|x| x.as_i64()).unwrap_or(0);
         statements.push(format!(
             "UPDATE product SET reserved_quantity = reserved_quantity - {} \
-             WHERE id = type::thing({}) AND reserved_quantity >= {}",
+             WHERE id = type::record({}) AND reserved_quantity >= {}",
             qty,
             sq(pid),
             qty
         ));
         statements.push(format!(
-            "UPDATE stock_reservation SET status = 'released' WHERE id = type::thing({})",
+            "UPDATE stock_reservation SET status = 'released' WHERE id = type::record({})",
             sq(rid)
         ));
     }
@@ -387,7 +387,7 @@ async fn wishlist_with_products(uid: &str) -> Result<Vec<WishlistItem>, String> 
     use crate::db_helpers::sq;
 
     let rows = query(&format!(
-        "SELECT * FROM wishlist WHERE user_id = type::thing({}) ORDER BY created_at DESC",
+        "SELECT * FROM wishlist WHERE user_id = type::record({}) ORDER BY created_at DESC",
         sq(uid)
     ))
     .await
@@ -416,7 +416,7 @@ async fn wishlist_with_products(uid: &str) -> Result<Vec<WishlistItem>, String> 
     if !pids.is_empty() {
         let in_list = pids
             .iter()
-            .map(|id| format!("type::thing({})", sq(id)))
+            .map(|id| format!("type::record({})", sq(id)))
             .collect::<Vec<_>>()
             .join(", ");
         let prows = query(&format!(
@@ -447,7 +447,7 @@ pub async fn wishlist_product_ids(token: String) -> Result<Vec<String>, ServerFn
     use crate::db_helpers::sq;
 
     let rows = query(&format!(
-        "SELECT product_id FROM wishlist WHERE user_id = type::thing({})",
+        "SELECT product_id FROM wishlist WHERE user_id = type::record({})",
         sq(&uid)
     ))
     .await
@@ -467,7 +467,7 @@ pub async fn toggle_wishlist(token: String, product_id: String) -> Result<bool, 
     let uid = user.id.clone().unwrap_or_default();
 
     let existing = query(&format!(
-        "SELECT id FROM wishlist WHERE user_id = type::thing({}) AND product_id = type::thing({}) LIMIT 1",
+        "SELECT id FROM wishlist WHERE user_id = type::record({}) AND product_id = type::record({}) LIMIT 1",
         sq(&uid),
         sq(&product_id)
     ))
@@ -476,7 +476,7 @@ pub async fn toggle_wishlist(token: String, product_id: String) -> Result<bool, 
 
     if existing.is_empty() {
         query(&format!(
-            "CREATE wishlist SET user_id = type::thing({}), product_id = type::thing({})",
+            "CREATE wishlist SET user_id = type::record({}), product_id = type::record({})",
             sq(&uid),
             sq(&product_id)
         ))
@@ -485,7 +485,7 @@ pub async fn toggle_wishlist(token: String, product_id: String) -> Result<bool, 
         Ok(true)
     } else {
         query(&format!(
-            "DELETE wishlist WHERE user_id = type::thing({}) AND product_id = type::thing({})",
+            "DELETE wishlist WHERE user_id = type::record({}) AND product_id = type::record({})",
             sq(&uid),
             sq(&product_id)
         ))
@@ -522,7 +522,7 @@ pub async fn save_birthday(token: String, birthday: String) -> Result<(), Server
         sq(&b)
     };
     query(&format!(
-        "UPDATE user SET birthday = {} WHERE id = type::thing({})",
+        "UPDATE user SET birthday = {} WHERE id = type::record({})",
         value_sql,
         sq(&uid)
     ))

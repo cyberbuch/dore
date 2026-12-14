@@ -1,8 +1,11 @@
-use crate::components::common::{Alert, ConfirmModal};
+use crate::components::common::{Alert, Button, ConfirmModal, Modal};
 use crate::i18n::{self, tr};
 use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
-use crate::pages::admin_api::{admin_list_customers, admin_set_user_active, set_user_role, CustomerRow};
+use crate::pages::admin_api::{
+    admin_customer_orders, admin_list_customers, admin_set_customer_note, admin_set_user_active,
+    set_user_role, CustomerOrderRow, CustomerRow,
+};
 use dioxus::prelude::*;
 
 #[component]
@@ -20,6 +23,13 @@ pub fn AdminCustomers() -> Element {
     let mut page = use_signal(|| 1i64);
     let mut error = use_signal(|| None::<String>);
     let mut confirm = use_signal(|| None::<(String, bool)>); // (user_id, new_active)
+    // Поръчки на избран клиент: (имейл, редове).
+    let mut orders_view = use_signal(|| None::<(String, Vec<CustomerOrderRow>)>);
+    // Модал за бележка: (user_id, имейл, текст).
+    let mut note_modal = use_signal(|| None::<(String, String, String)>);
+    let mut note_text = use_signal(String::new);
+    let mut note_busy = use_signal(|| false);
+    let mut notice = use_signal(|| None::<String>);
 
     let customers = use_server_future(move || {
         let token = crate::auth::sess_token();
@@ -39,6 +49,9 @@ pub fn AdminCustomers() -> Element {
 
         if let Some(err) = error().as_ref() {
             Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
+        }
+        if let Some(msg) = notice().as_ref() {
+            Alert { message: msg.clone(), alert_type: Some("success".to_string()) }
         }
 
         div { class: "toolbar",
@@ -88,6 +101,23 @@ pub fn AdminCustomers() -> Element {
                                                     }
                                                 });
                                             },
+                                            on_orders: move |c: CustomerRow| {
+                                                let token = crate::auth::sess_token();
+                                                spawn(async move {
+                                                    match admin_customer_orders(token, c.id.clone()).await {
+                                                        Ok(list) => orders_view.set(Some((c.email.clone(), list))),
+                                                        Err(e) => error.set(Some(tr(&e.to_string()))),
+                                                    }
+                                                });
+                                            },
+                                            on_note: move |c: CustomerRow| {
+                                                note_text.set(c.admin_note.clone().unwrap_or_default());
+                                                note_modal.set(Some((
+                                                    c.id.clone(),
+                                                    c.email.clone(),
+                                                    c.admin_note.clone().unwrap_or_default(),
+                                                )));
+                                            },
                                         }
                                     }
                                 }
@@ -112,6 +142,90 @@ pub fn AdminCustomers() -> Element {
                 }
             };
             body
+        }
+
+        if let Some((email, orders)) = orders_view() {
+            div { class: "card", style: "margin-top: 16px;",
+                div { style: "display: flex; justify-content: space-between; align-items: center;",
+                    h2 { style: "margin-top: 0;", {i18n::t("admin.customers.orders_title")} " " "{email}" }
+                    button {
+                        class: "btn btn-ghost btn-sm",
+                        onclick: move |_| orders_view.set(None),
+                        "×"
+                    }
+                }
+                if orders.is_empty() {
+                    p { class: "muted", {i18n::t("admin.customers.no_orders")} }
+                } else {
+                    div { class: "table-wrap",
+                        table { class: "table",
+                            thead { tr {
+                                th { {i18n::t("admin.customers.col_code")} }
+                                th { {i18n::t("admin.customers.col_status")} }
+                                th { {i18n::t("admin.customers.col_total")} }
+                                th { {i18n::t("admin.customers.col_date")} }
+                            } }
+                            tbody {
+                                for o in orders.iter() {
+                                    tr {
+                                        td { "{o.code}" }
+                                        td { "{o.status}" }
+                                        td { {i18n::money(crate::models::from_cents(o.final_cents))} }
+                                        td { class: "muted small", "{o.created_at}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some((uid, email, _)) = note_modal() {
+            Modal {
+                is_open: true,
+                title: i18n::t("admin.customers.note_title").to_string(),
+                on_close: move |_| note_modal.set(None),
+                p { class: "muted small", "{email}" }
+                div { class: "form-group",
+                    label { class: "label", {i18n::t("admin.customers.note_label")} }
+                    textarea {
+                        class: "input",
+                        rows: "4",
+                        value: "{note_text}",
+                        oninput: move |e| note_text.set(e.value()),
+                    }
+                }
+                div { style: "display: flex; gap: 10px; justify-content: flex-end;",
+                    Button {
+                        text: i18n::t("common.save").to_string(),
+                        disabled: Some(note_busy()),
+                        onclick: move |_| {
+                            let id = uid.clone();
+                            let text = note_text();
+                            let token = crate::auth::sess_token();
+                            note_busy.set(true);
+                            error.set(None);
+                            spawn(async move {
+                                match admin_set_customer_note(token, id, text).await {
+                                    Ok(()) => {
+                                        note_modal.set(None);
+                                        notice.set(Some(i18n::t("admin.customers.note_saved").to_string()));
+                                        tick += 1;
+                                    }
+                                    Err(e) => error.set(Some(tr(&e.to_string()))),
+                                }
+                                note_busy.set(false);
+                            });
+                        },
+                    }
+                    Button {
+                        text: i18n::t("common.cancel").to_string(),
+                        variant: Some("secondary".to_string()),
+                        onclick: move |_| note_modal.set(None),
+                    }
+                }
+            }
         }
 
         if let Some((uid, active)) = confirm() {
@@ -142,6 +256,8 @@ fn CustomerTableRow(
     row: CustomerRow,
     on_toggle: EventHandler<(String, bool)>,
     on_role: EventHandler<(String, String)>,
+    on_orders: EventHandler<CustomerRow>,
+    on_note: EventHandler<CustomerRow>,
 ) -> Element {
     i18n::subscribe();
     let role_badge = if row.role == ROLE_ADMIN {
@@ -159,9 +275,16 @@ fn CustomerTableRow(
         && row.role != crate::models::ROLE_GUEST;
     let role_row_id = row.id.clone();
     let toggle_row_id = row.id.clone();
+    let orders_row = row.clone();
+    let note_row = row.clone();
     rsx! {
         tr {
-            td { "{row.email}" }
+            td {
+                "{row.email}"
+                if let Some(note) = row.admin_note.as_ref().filter(|n| !n.trim().is_empty()) {
+                    div { class: "muted small", title: "{note}", "✎ {note}" }
+                }
+            }
             td { {row.name.clone().unwrap_or_default()} }
             td {
                 if can_edit_role {
@@ -193,10 +316,22 @@ fn CustomerTableRow(
             td { "{i18n::money(crate::models::from_cents(row.spent_cents))}" }
             td { class: "muted small", {row.last_order_at.clone().unwrap_or_default()} }
             td {
-                button {
-                    class: if row.is_active { "btn btn-danger btn-sm" } else { "btn btn-secondary btn-sm" },
-                    onclick: move |_| on_toggle.call((toggle_row_id.clone(), !row.is_active)),
-                    if row.is_active { {i18n::t("admin.customers.ban")} } else { {i18n::t("admin.customers.activate")} }
+                div { style: "display: flex; gap: 6px; flex-wrap: wrap;",
+                    button {
+                        class: "btn btn-secondary btn-sm",
+                        onclick: move |_| on_orders.call(orders_row.clone()),
+                        {i18n::t("admin.customers.orders_btn")}
+                    }
+                    button {
+                        class: "btn btn-ghost btn-sm",
+                        onclick: move |_| on_note.call(note_row.clone()),
+                        {i18n::t("admin.customers.note_btn")}
+                    }
+                    button {
+                        class: if row.is_active { "btn btn-danger btn-sm" } else { "btn btn-secondary btn-sm" },
+                        onclick: move |_| on_toggle.call((toggle_row_id.clone(), !row.is_active)),
+                        if row.is_active { {i18n::t("admin.customers.ban")} } else { {i18n::t("admin.customers.activate")} }
+                    }
                 }
             }
         }

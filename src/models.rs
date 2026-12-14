@@ -115,8 +115,8 @@ pub struct Product {
     pub description: String,
     /// Цена в основни единици (за показване).
     pub price: f64,
-    /// Цена в стотинки (за запис и аритметика) — не се изпраща към клиента.
-    #[serde(skip)]
+    /// Цена в стотинки (за запис и аритметика). Сериализира се, за да
+    /// оцелява хидратацията на SSR данните (иначе след hydrate е 0).
     pub price_cents: i64,
     pub active: bool,
     pub stock_quantity: i64,

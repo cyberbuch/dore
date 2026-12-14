@@ -470,7 +470,7 @@ pub async fn issue_invoice(token: String, order_id: String) -> Result<Invoice, S
 }
 
 #[cfg(feature = "server")]
-async fn get_existing_invoice(order_id: &str) -> Result<Option<Invoice>, String> {
+pub(crate) async fn get_existing_invoice(order_id: &str) -> Result<Option<Invoice>, String> {
     use crate::db::query;
     use crate::db_helpers::sq;
 

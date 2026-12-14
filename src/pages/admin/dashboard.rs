@@ -50,6 +50,15 @@ pub fn AdminDashboard() -> Element {
                             label: i18n::t("admin.dashboard.low_stock"),
                             value: view.low_stock.len().to_string()
                         }
+                        StatCard {
+                            label: format!(
+                                "{} ({}/{})",
+                                i18n::t("admin.dashboard.conversion"),
+                                view.orders_30d,
+                                view.visits_30d
+                            ),
+                            value: format!("{:.1}%", view.conversion_percent)
+                        }
                     }
 
                     div { class: "card",

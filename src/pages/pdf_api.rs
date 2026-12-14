@@ -39,9 +39,13 @@ pub async fn order_document_pdf(
             }
             let inv = match crate::pages::invoice_api::issue_invoice_for_order(&order.id).await {
                 Ok(Some(inv)) => inv,
-                Ok(None) => {
-                    return Err(ServerFnError::new("err.invoice_not_applicable"));
-                }
+                // Вече издадена фактура — печатаме съществуващата, вместо да
+                // връщаме „не е приложимо“ (досега печатът се чупеше след
+                // първото издаване).
+                Ok(None) => match crate::pages::invoice_api::get_existing_invoice(&order.id).await {
+                    Ok(Some(inv)) => inv,
+                    _ => return Err(ServerFnError::new("err.invoice_not_applicable")),
+                },
                 Err(e) => return Err(ServerFnError::new(e)),
             };
             crate::server::pdf::invoice_pdf(&inv).map_err(ServerFnError::new)?

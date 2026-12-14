@@ -757,6 +757,12 @@ pub struct DashboardStats {
     pub products_count: i64,
     pub low_stock: Vec<Product>,
     pub recent_orders: Vec<Order>,
+    /// Посещения на витрината за последните 30 дни (дневен брояч visit_day).
+    pub visits_30d: i64,
+    /// Поръчки (без отменените) за последните 30 дни.
+    pub orders_30d: i64,
+    /// Конверсия в проценти: orders_30d / visits_30d.
+    pub conversion_percent: f64,
 }
 
 /// Агрегирани показатели за таблото на администратора.
@@ -837,6 +843,32 @@ pub async fn admin_dashboard(token: String) -> Result<DashboardStats, ServerFnEr
         .filter_map(crate::pages::order_api::order_from_value)
         .collect();
 
+    // Конверсия: посещения на витрината срещу поръчки за 30 дни.
+    let visits_30d = query(
+        "SELECT math::sum(visits) AS v FROM visit_day \
+         WHERE date >= time::format(time::now() - 30d, '%Y-%m-%d') GROUP ALL",
+    )
+    .await
+    .ok()
+    .and_then(|r| {
+        r.first()
+            .and_then(|v| v.get("v"))
+            .and_then(|v| v.as_i64())
+    })
+    .unwrap_or(0)
+    .max(0);
+    let orders_30d = count(
+        "SELECT count() FROM orders WHERE status != 'cancelled' \
+         AND created_at >= time::now() - 30d GROUP ALL"
+            .to_string(),
+    )
+    .await?;
+    let conversion_percent = if visits_30d > 0 {
+        (orders_30d as f64 / visits_30d as f64) * 100.0
+    } else {
+        0.0
+    };
+
     Ok(DashboardStats {
         orders_total,
         orders_today,
@@ -845,6 +877,9 @@ pub async fn admin_dashboard(token: String) -> Result<DashboardStats, ServerFnEr
         products_count,
         low_stock,
         recent_orders,
+        visits_30d,
+        orders_30d,
+        conversion_percent,
     })
 }
 
@@ -2258,6 +2293,19 @@ pub struct CustomerRow {
     pub orders_count: i64,
     pub spent_cents: i64,
     pub last_order_at: Option<String>,
+    /// Бележка на администратора за клиента.
+    pub admin_note: Option<String>,
+}
+
+/// Кратък ред за поръчка в профила на клиента (админ екран „Клиенти“).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct CustomerOrderRow {
+    pub id: String,
+    pub code: String,
+    pub status: String,
+    pub final_cents: i64,
+    pub created_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -2311,7 +2359,7 @@ pub async fn admin_list_customers(
     let skip = (page - 1) * limit;
 
     let rows = query(&format!(
-        "SELECT id, email, name, role, is_active, must_change_password FROM user {} ORDER BY email ASC LIMIT {} START {}",
+        "SELECT id, email, name, role, is_active, must_change_password, admin_note FROM user {} ORDER BY email ASC LIMIT {} START {}",
         where_sql, limit, skip
     ))
     .await
@@ -2365,6 +2413,10 @@ pub async fn admin_list_customers(
                 orders_count: c,
                 spent_cents: s,
                 last_order_at: last,
+                admin_note: v
+                    .get("admin_note")
+                    .and_then(|x| x.as_str())
+                    .map(|s| s.to_string()),
             })
         })
         .collect();
@@ -2378,6 +2430,63 @@ pub async fn admin_list_customers(
             total_pages,
         },
     })
+}
+
+/// Последните поръчки на клиент (за админ екрана „Клиенти“).
+#[server]
+pub async fn admin_customer_orders(
+    token: String,
+    user_id: String,
+) -> Result<Vec<CustomerOrderRow>, ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_perm(&token, "customers").await?;
+    let rows = query(&format!(
+        "SELECT id, code, status, final_cents, created_at FROM orders WHERE user_id = type::record({}) \
+         ORDER BY created_at DESC LIMIT 50",
+        sq(&user_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    Ok(rows
+        .iter()
+        .map(|v| CustomerOrderRow {
+            id: v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            code: v.get("code").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            status: v.get("status").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            final_cents: v.get("final_cents").and_then(|x| x.as_i64()).unwrap_or(0),
+            created_at: v.get("created_at").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        })
+        .collect())
+}
+
+/// Бележка на администратора за клиент (празна → NONE).
+#[server]
+pub async fn admin_set_customer_note(
+    token: String,
+    user_id: String,
+    note: String,
+) -> Result<(), ServerFnError> {
+    use crate::db::query;
+    use crate::db_helpers::sq;
+
+    crate::server::guard::require_perm(&token, "customers").await?;
+    let trimmed = note.trim();
+    let note_sql = if trimmed.is_empty() {
+        "NONE".to_string()
+    } else {
+        sq(trimmed)
+    };
+    query(&format!(
+        "UPDATE user SET admin_note = {} WHERE id = type::record({})",
+        note_sql,
+        sq(&user_id)
+    ))
+    .await
+    .map_err(ServerFnError::new)?;
+    crate::server::guard::log_admin_action(&token, "customer.note", &user_id, "").await;
+    Ok(())
 }
 
 /// Блокиране/активиране на клиент. Не може да се променя собствения акаунт

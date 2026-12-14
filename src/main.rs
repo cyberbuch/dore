@@ -386,9 +386,90 @@ async fn html_lang(req: axum::extract::Request, next: axum::middleware::Next) ->
     axum::response::Response::from_parts(parts, axum::body::Body::from(patched))
 }
 
+/// Витринни страници, които се броят като посещение (за конверсията на таблото).
+#[cfg(feature = "server")]
+fn is_storefront_page(path: &str) -> bool {
+    let p = path.strip_prefix("/en").unwrap_or(path);
+    p.is_empty() || p == "/" || p == "/products" || p.starts_with("/products/")
+}
+
+/// Брои посещенията на витрината по дни (таблица `visit_day`) — за метриката
+/// „Конверсия“ на таблото. Пише се асинхронно, без да бави отговора.
+#[cfg(feature = "server")]
+async fn count_visit(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let count = req.method() == axum::http::Method::GET && is_storefront_page(req.uri().path());
+    let res = next.run(req).await;
+    if count && res.status().is_success() {
+        tokio::spawn(async {
+            let _ = crate::db::query(
+                "UPSERT type::record('visit_day', time::format(time::now(), '%Y-%m-%d')) \
+                 SET date = time::format(time::now(), '%Y-%m-%d'), visits = (visits ?? 0) + 1",
+            )
+            .await;
+        });
+    }
+    res
+}
+
+/// 301 от стария URL с record id (`/products/product:xxx`) към slug URL-а
+/// (`/products/CODE`), за да не се дублира съдържание в търсачките.
+#[cfg(feature = "server")]
+async fn legacy_product_redirect(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    if req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD {
+        let path = req.uri().path().to_string();
+        let parsed = if let Some(rest) = path.strip_prefix("/en/products/") {
+            Some(("/en", rest))
+        } else {
+            path.strip_prefix("/products/").map(|rest| ("", rest))
+        };
+        if let Some((prefix, id)) = parsed {
+            if id.starts_with("product:") && !id.contains('/') {
+                if let Ok(rows) = crate::db::query(&format!(
+                    "SELECT code FROM ONLY type::record({})",
+                    crate::db_helpers::sq(id)
+                ))
+                .await
+                {
+                    if let Some(code) = rows
+                        .first()
+                        .and_then(|v| v.get("code"))
+                        .and_then(|x| x.as_str())
+                        .filter(|c| !c.is_empty())
+                    {
+                        let target = format!("{}/products/{}", prefix, code);
+                        return (
+                            axum::http::StatusCode::MOVED_PERMANENTLY,
+                            [(axum::http::header::LOCATION, target)],
+                        )
+                            .into_response();
+                    }
+                }
+            }
+        }
+    }
+    next.run(req).await
+}
+
 #[cfg(all(test, feature = "server"))]
 mod tests {
-    use super::patch_html_lang;
+    use super::{is_storefront_page, patch_html_lang};
+
+    #[test]
+    fn storefront_pages_are_counted_for_visits() {
+        for p in ["/", "/products", "/products/MS-M1", "/en", "/en/products", "/en/products/MS-M1"] {
+            assert!(is_storefront_page(p), "{p} трябва да се брои");
+        }
+        for p in ["/cart", "/checkout", "/admin", "/admin/products", "/api/v1/products", "/en/cart", "/terms"] {
+            assert!(!is_storefront_page(p), "{p} не трябва да се брои");
+        }
+    }
 
     #[test]
     fn html_lang_is_added_or_replaced() {
@@ -584,6 +665,10 @@ fn main() {
                 .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App)
                 // Снимките пътуват base64 в JSON — вдигаме лимита над 5 MB файл.
                 .layer(axum::extract::DefaultBodyLimit::max(12 * 1024 * 1024))
+                // 301 от старите record-id URL-и на продуктите към slug URL.
+                .layer(axum::middleware::from_fn(legacy_product_redirect))
+                // Брояч на посещенията на витрината (конверсия на таблото).
+                .layer(axum::middleware::from_fn(count_visit))
                 // `<html lang>` според локала в URL-а.
                 .layer(axum::middleware::from_fn(html_lang));
             Ok::<_, anyhow::Error>(router)

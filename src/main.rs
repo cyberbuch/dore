@@ -380,7 +380,7 @@ async fn html_lang(req: axum::extract::Request, next: axum::middleware::Next) ->
     axum::response::Response::from_parts(parts, axum::body::Body::from(patched))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "server"))]
 mod tests {
     use super::patch_html_lang;
 
@@ -435,6 +435,9 @@ async fn ensure_server_init() {
         eprintln!("CRITICAL: Database initialization failed: {}", e);
         std::process::exit(1);
     }
+
+    // VAPID ключове за web push — създават се веднъж при първия старт.
+    let _ = crate::server::push::vapid_public_key().await;
 
     // Фонова почистваща задача: на всеки 60 s освобождава изтекли
     // резервации и отменя поръчки, които все още чакат плащане.

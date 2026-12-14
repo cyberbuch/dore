@@ -60,7 +60,7 @@
 
 - ✅ **Мулти-валута v2** — втора валута за показване на цени (напр. USD/CHF като запас срещу проблеми в еврозоната); записът остава в EUR.
 - ✅ **PWA/offline количка** — manifest + service worker (мрежа-първа за страници, кеш-първа за статика; `/api/` само мрежа) + икони; офлайн обвивка и инсталиране на мобилни.
-- **Web push известия** (Service Worker + FCM) — SW-ът вече е на мястото; остава FCM абонамент/подписване.
+- ✅ **Web push известия** — абонамент от бутона в хедъра (VAPID, без нужда от FCM проект), `push_subscription` в БД, тест/разпращане от Админ → Настройки, тост в отворения таб.
 - ✅ **2FA (TOTP) за админ** — включване с QR + секрет в Настройки, код при вход, изключване с парола; RFC 6238, допуск ±1 стъпка.
 - ✅ **Резервни копия/restore на SurrealDB** — админ „Направи backup в R2“ (JSON дъмп, папка `backups/`) + `scripts/backup.sh`/`restore.sh` + [docs/backups.md](docs/backups.md).
 - ✅ **Full-text търсене** (SurrealDB search analyzer, ngram 2..4 + BM25) — надграждане на 2.1; изискваше SurrealDB 4.1 + Rust SDK 4.1.
@@ -94,4 +94,4 @@
 ## Къде сме сега
 
 - **Фаза 0** и **Фаза 1** — готови напълно (0.1–1.8 ✅).
-- **Фаза 2** — 2.1–2.8 ✅ напълно. **Фаза 3** — 2FA, backup, full-text, FX v2, PWA, hreflang/SEO ✅; остават web push (FCM), GraphQL, marketplace.
+- **Фаза 2** — 2.1–2.8 ✅ напълно. **Фаза 3** — 2FA, backup, full-text, FX v2, PWA, hreflang/SEO, web push ✅; остават GraphQL и marketplace.

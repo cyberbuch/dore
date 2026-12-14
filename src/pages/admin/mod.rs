@@ -15,5 +15,6 @@ pub mod settings_2fa;
 pub mod settings_fx;
 pub mod settings_integrations;
 pub mod settings_marketing;
+pub mod settings_push;
 pub mod settings_sms;
 pub mod warehouses;

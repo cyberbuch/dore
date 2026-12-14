@@ -7,6 +7,7 @@ use crate::pages::admin::settings_backup::BackupCard;
 use crate::pages::admin::settings_fx::FxCard;
 use crate::pages::admin::settings_integrations::IntegrationsCards;
 use crate::pages::admin::settings_marketing::MarketingCard;
+use crate::pages::admin::settings_push::PushCard;
 use crate::pages::admin::settings_sms::SmsCard;
 use crate::pages::admin_api::{
     ai_test, boxnow_test, get_ai_settings, get_airwallex_settings, get_boxnow_settings,
@@ -1228,6 +1229,7 @@ pub fn AdminSettings() -> Element {
         FxCard {}
         BackupCard {}
         TwoFactorCard {}
+        PushCard {}
     }
 }
 

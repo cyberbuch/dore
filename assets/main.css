@@ -818,3 +818,30 @@ select.input { appearance: auto; }
 .chart-wrap { margin-bottom: 18px; }
 .chart-caption { margin: 14px 0 8px; font-size: 0.95rem; }
 .chart-labels { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Web push известия (Фаза 3) */
+.push-bell { position: relative; display: inline-flex; align-items: center; }
+.push-bell .push-dot {
+    position: absolute; top: 4px; right: 4px; width: 7px; height: 7px;
+    border-radius: 50%; background: var(--success, #16a34a); border: 1px solid var(--bg, #fff);
+}
+.push-bell .push-error { color: var(--danger, #dc2626); font-size: 0.8rem; margin-left: 6px; }
+.push-toasts {
+    position: fixed; right: 16px; bottom: 16px; z-index: 2000;
+    display: flex; flex-direction: column; gap: 8px; max-width: 340px;
+}
+.push-toast {
+    display: flex; align-items: flex-start; gap: 8px;
+    background: var(--surface, #fff); border: 1px solid var(--border, #d8d8d8);
+    border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+}
+.push-toast-title { font-weight: 600; font-size: 0.9rem; }
+.push-toast-body { color: var(--muted, #666); font-size: 0.85rem; margin-top: 2px; }
+.push-toast-close {
+    background: transparent; border: none; cursor: pointer; font-size: 1rem;
+    color: var(--muted, #666); line-height: 1; padding: 0 2px;
+}
+.push-toast-open {
+    background: transparent; border: none; cursor: pointer; text-align: left;
+    padding: 0; color: inherit; flex: 1;
+}

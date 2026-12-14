@@ -999,6 +999,32 @@ translations! {
     "notifications.event_cart_reminder" => { bg: "Напомняне за количка", en: "Cart reminder" },
     "notifications.event_newsletter" => { bg: "Новини от магазина", en: "Newsletter" },
     "notifications.event_birthday" => { bg: "Рожден ден", en: "Birthday" },
+    // Web push (браузърни известия)
+    "push.title" => { bg: "Браузърни известия", en: "Browser notifications" },
+    "push.off" => { bg: "Известия изключени", en: "Notifications off" },
+    "push.on" => { bg: "Известия включени", en: "Notifications on" },
+    "push.turn_on" => { bg: "Включи известията", en: "Turn on notifications" },
+    "push.turn_off" => { bg: "Изключи известията", en: "Turn off notifications" },
+    "push.denied" => { bg: "Известията са забранени в браузъра", en: "Notifications are blocked in the browser" },
+    "push.unsupported" => { bg: "Браузърът не поддържа известия", en: "This browser does not support notifications" },
+    "push.no_sw" => { bg: "Service worker-ът е недостъпен — известията не могат да се включат.", en: "The service worker is unavailable — notifications cannot be enabled." },
+    "push.denied_err" => { bg: "Браузърът отказа разрешение за известия.", en: "The browser refused notification permission." },
+    "push.subscribe_failed" => { bg: "Абонаментът за известия не бе успешен.", en: "The push subscription failed." },
+    "push.unsubscribe_failed" => { bg: "Абонаментът не бе премахнат.", en: "The subscription could not be removed." },
+    "push.invalid_subscription" => { bg: "Некоректни данни за абонамент.", en: "Invalid subscription data." },
+    "push.send_failed" => { bg: "Известието не бе изпратено.", en: "The notification could not be sent." },
+    "push.vapid_missing" => { bg: "Липсват VAPID ключове за известия.", en: "VAPID keys are missing." },
+    "push.admin_title" => { bg: "Web push известия", en: "Web push notifications" },
+    "push.admin_hint" => {
+        bg: "Абонаментите се събират от бутона в хедъра. Тестът изпраща до твоите устройства, а „на всички“ — до всички абонаменти.",
+        en: "Subscriptions come from the bell button in the header. A test goes to your devices, “send to all” goes to every subscription."
+    },
+    "push.test_title" => { bg: "Тестово известие", en: "Test notification" },
+    "push.test_body" => { bg: "Ако виждате това, браузърните известия работят.", en: "If you see this, browser notifications are working." },
+    "push.send_test" => { bg: "Изпрати тест на мен", en: "Send a test to me" },
+    "push.send_all" => { bg: "Изпрати на всички", en: "Send to everyone" },
+    "push.sent" => { bg: "Изпратени: {ok}, неуспешни: {failed}", en: "Sent: {ok}, failed: {failed}" },
+    "push.no_subs" => { bg: "Няма активни абонаменти.", en: "No active subscriptions." },
     "err.smtp_not_configured" => {
         bg: "SMTP не е конфигуриран — писмата се записват само в лога.",
         en: "SMTP is not configured — messages are logged only."

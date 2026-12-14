@@ -43,3 +43,46 @@ self.addEventListener('fetch', (e) => {
     )
   );
 });
+
+/* Web push известия (ROADMAP Фаза 3). Платформата носи заглавната лента,
+   а ние добавяме и тост в отворения таб, за да виждаме събитието на живо. */
+self.addEventListener('push', (e) => {
+  let data = {};
+  try {
+    data = e.data ? e.data.json() : {};
+  } catch (_) {
+    data = { title: 'DoShop', body: e.data ? e.data.text() : '' };
+  }
+  const title = data.title || 'DoShop';
+  const url = data.url || '/';
+  const options = {
+    body: data.body || '',
+    icon: '/assets/icon-192.png',
+    badge: '/assets/icon-192.png',
+    tag: 'doshop',
+    data: { url: url },
+  };
+  e.waitUntil(
+    self.registration.showNotification(title, options).then(() =>
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        clients.forEach((c) => c.postMessage({ type: 'doshop-push', title: title, body: options.body, url: url }));
+      })
+    )
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      const existing = clients.find((c) => c.url && c.url.indexOf(self.location.origin) === 0);
+      if (existing) {
+        existing.focus();
+        existing.postMessage({ type: 'doshop-push-open', url: url });
+      } else {
+        self.clients.openWindow(url);
+      }
+    })
+  );
+});

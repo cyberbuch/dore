@@ -34,6 +34,9 @@ pub fn Header() -> Element {
                     }
                     ThemeToggle {}
                     if user.is_some() {
+                        crate::components::push_bell::PushBell {}
+                    }
+                    if user.is_some() {
                         {
                             let count = crate::cart::item_count();
                             rsx! {
@@ -163,6 +166,7 @@ pub fn AppLayout() -> Element {
             }
         }
         Footer {}
+        crate::components::push_toasts::PushToasts {}
         crate::components::consent::ConsentBanner {}
     }
 }

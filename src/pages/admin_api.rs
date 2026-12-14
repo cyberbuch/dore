@@ -1170,6 +1170,15 @@ pub async fn econt_create_shipment(
     .await
     .map_err(ServerFnError::new)?;
     crate::server::webhooks::emit("order.shipped", &order_id).await;
+    crate::server::notifier::push_order_event(
+        &order.user_id,
+        crate::models::EVENT_ORDER_SHIPPED,
+        serde_json::json!({
+            "code": order.code.clone(),
+            "phone": order.address.as_ref().map(|a| a.phone.clone()).unwrap_or_default(),
+        }),
+    )
+    .await;
     Ok(shipment)
 }
 
@@ -1397,6 +1406,15 @@ pub async fn speedy_create_shipment(
     .await
     .map_err(ServerFnError::new)?;
     crate::server::webhooks::emit("order.shipped", &order_id).await;
+    crate::server::notifier::push_order_event(
+        &order.user_id,
+        crate::models::EVENT_ORDER_SHIPPED,
+        serde_json::json!({
+            "code": order.code.clone(),
+            "phone": order.address.as_ref().map(|a| a.phone.clone()).unwrap_or_default(),
+        }),
+    )
+    .await;
     Ok(shipment)
 }
 
@@ -1598,6 +1616,15 @@ pub async fn boxnow_create_shipment(
     .await
     .map_err(ServerFnError::new)?;
     crate::server::webhooks::emit("order.shipped", &order_id).await;
+    crate::server::notifier::push_order_event(
+        &order.user_id,
+        crate::models::EVENT_ORDER_SHIPPED,
+        serde_json::json!({
+            "code": order.code.clone(),
+            "phone": order.address.as_ref().map(|a| a.phone.clone()).unwrap_or_default(),
+        }),
+    )
+    .await;
     Ok(shipment)
 }
 

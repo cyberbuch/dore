@@ -11,3 +11,4 @@ pub mod products;
 pub mod settings;
 pub mod settings_integrations;
 pub mod settings_marketing;
+pub mod settings_sms;

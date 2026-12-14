@@ -99,6 +99,12 @@ translations! {
         en: "Too many attempts. Please try again later."
     },
     "err.validation" => { bg: "Моля, поправете отбелязаните полета.", en: "Please fix the highlighted fields." },
+    "err.sms_not_configured" => {
+        bg: "SMS шлюзът не е конфигуриран.",
+        en: "SMS gateway is not configured."
+    },
+    "err.sms_no_phone" => { bg: "Няма телефон за SMS.", en: "No phone number for SMS." },
+    "err.sms_test_failed" => { bg: "Тестовото SMS не беше изпратено.", en: "Test SMS was not sent." },
     "err.generic" => {
         bg: "Нещо се обърка. Опитайте отново.",
         en: "Something went wrong. Please try again."
@@ -681,6 +687,16 @@ translations! {
     "admin.marketing.body" => { bg: "Съобщение", en: "Message" },
     "admin.marketing.send" => { bg: "Изпрати до всички", en: "Send to all" },
     "admin.marketing.sent" => { bg: "Обработени получатели", en: "Recipients processed" },
+    "admin.sms.title" => { bg: "SMS известия", en: "SMS notifications" },
+    "admin.sms.hint" => {
+        bg: "SMS при статус на доставка и други събития — през универсален HTTP шлюз (POST JSON: from, to, text).",
+        en: "SMS on delivery status and other events — through a generic HTTP gateway (POST JSON: from, to, text)."
+    },
+    "admin.sms.enabled" => { bg: "Включен", en: "Enabled" },
+    "admin.sms.url" => { bg: "URL на шлюза", en: "Gateway URL" },
+    "admin.sms.key" => { bg: "API ключ (Bearer)", en: "API key (Bearer)" },
+    "admin.sms.sender" => { bg: "Подател (sender ID)", en: "Sender ID" },
+    "admin.sms.test_to" => { bg: "Тестов номер", en: "Test number" },
     "err.too_many_items" => { bg: "Твърде много избрани елементи.", en: "Too many selected items." },
     "err.csv_empty" => { bg: "CSV файлът е празен.", en: "The CSV file is empty." },
     "err.csv_header" => { bg: "Липсва заглавен ред с code,name в CSV.", en: "CSV header must contain code,name." },
@@ -879,6 +895,8 @@ translations! {
     "notifications.event_created" => { bg: "Поръчката е приета", en: "Order placed" },
     "notifications.event_paid" => { bg: "Поръчката е платена", en: "Order paid" },
     "notifications.event_cancelled" => { bg: "Поръчката е анулирана", en: "Order cancelled" },
+    "notifications.event_shipped" => { bg: "Поръчката е изпратена", en: "Order shipped" },
+    "notifications.sms" => { bg: "SMS", en: "SMS" },
     "notifications.event_cart_reminder" => { bg: "Напомняне за количка", en: "Cart reminder" },
     "notifications.event_newsletter" => { bg: "Новини от магазина", en: "Newsletter" },
     "notifications.event_birthday" => { bg: "Рожден ден", en: "Birthday" },

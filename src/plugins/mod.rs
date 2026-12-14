@@ -13,7 +13,7 @@ pub use crate::pages::admin_api::PluginInfo;
 
 /// Регистърът на плъгините — нов куриер се добавя с един ред тук.
 pub fn catalog_ids() -> Vec<&'static str> {
-    vec!["econt", "speedy", "boxnow", "oss"]
+    vec!["econt", "speedy", "boxnow", "oss", "sms"]
 }
 
 pub fn plugin_name(id: &str) -> String {
@@ -22,6 +22,7 @@ pub fn plugin_name(id: &str) -> String {
         "speedy" => "Speedy".to_string(),
         "boxnow" => "BoxNow".to_string(),
         "oss" => "OSS — ДДС в ЕС (VIES)".to_string(),
+        "sms" => "SMS известия".to_string(),
         other => other.to_string(),
     }
 }

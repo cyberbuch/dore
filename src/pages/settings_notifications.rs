@@ -1,6 +1,6 @@
 use crate::components::common::{Alert, Button, LoadingSpinner};
 use crate::i18n::{self, tr};
-use crate::models::{Preference, ALL_EVENTS, CHANNEL_EMAIL, CHANNEL_LOG};
+use crate::models::{Preference, ALL_EVENTS, CHANNEL_EMAIL, CHANNEL_LOG, CHANNEL_SMS};
 use crate::pages::notification_api::{list_preferences, save_preferences};
 use dioxus::prelude::*;
 
@@ -75,12 +75,14 @@ pub fn NotificationSettings() -> Element {
                             th { {i18n::t("notifications.event")} }
                             th { {i18n::t("notifications.email")} }
                             th { {i18n::t("notifications.log")} }
+                            th { {i18n::t("notifications.sms")} }
                         } }
                         tbody {
                             for (event, label_key) in ALL_EVENTS.iter() {
                                 {
                                     let email = list.iter().find(|p| p.event_type == *event && p.channel == CHANNEL_EMAIL).cloned();
                                     let log = list.iter().find(|p| p.event_type == *event && p.channel == CHANNEL_LOG).cloned();
+                                    let sms = list.iter().find(|p| p.event_type == *event && p.channel == CHANNEL_SMS).cloned();
                                     rsx! {
                                         tr {
                                             td { {i18n::t(label_key)} }
@@ -98,6 +100,15 @@ pub fn NotificationSettings() -> Element {
                                                     event: (*event).to_string(),
                                                     channel: CHANNEL_LOG.to_string(),
                                                     enabled: log.map(|p| p.enabled).unwrap_or(true),
+                                                    edits: edits,
+                                                    saved,
+                                                }
+                                            }
+                                            td {
+                                                PreferenceToggle {
+                                                    event: (*event).to_string(),
+                                                    channel: CHANNEL_SMS.to_string(),
+                                                    enabled: sms.map(|p| p.enabled).unwrap_or(true),
                                                     edits: edits,
                                                     saved,
                                                 }

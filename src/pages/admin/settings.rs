@@ -4,6 +4,7 @@ use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin::settings_integrations::IntegrationsCards;
 use crate::pages::admin::settings_marketing::MarketingCard;
+use crate::pages::admin::settings_sms::SmsCard;
 use crate::pages::admin_api::{
     ai_test, boxnow_test, get_ai_settings, get_airwallex_settings, get_boxnow_settings,
     get_econt_settings,
@@ -1220,6 +1221,7 @@ pub fn AdminSettings() -> Element {
 
         IntegrationsCards {}
         MarketingCard {}
+        SmsCard {}
     }
 }
 

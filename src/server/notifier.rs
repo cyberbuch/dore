@@ -9,7 +9,7 @@
 use crate::db::query;
 use crate::db_helpers::sq;
 use crate::error::{AppError, Result};
-use crate::models::{NotificationEvent, CHANNEL_EMAIL, CHANNEL_LOG};
+use crate::models::{NotificationEvent, CHANNEL_EMAIL, CHANNEL_LOG, CHANNEL_SMS};
 use serde_json::Value;
 
 pub struct SmtpConfig {
@@ -113,6 +113,7 @@ pub async fn push_event(
     let payload_json = payload.to_string();
     let email_on = channel_enabled(user_id, event_type, CHANNEL_EMAIL).await?;
     let log_on = channel_enabled(user_id, event_type, CHANNEL_LOG).await?;
+    let sms_on = channel_enabled(user_id, event_type, CHANNEL_SMS).await?;
 
     let mut channels: Vec<&str> = Vec::new();
     if log_on {
@@ -129,6 +130,15 @@ pub async fn push_event(
             // Без SMTP падаме към лога, но само ако той не е вече включен —
             // иначе бихме записали дублиран ред.
             channels.push(CHANNEL_LOG);
+        }
+    }
+    if sms_on {
+        let sms_ready = crate::pages::sms_api::load_sms_settings()
+            .await
+            .map(|s| s.enabled && !s.url.trim().is_empty())
+            .unwrap_or(false);
+        if sms_ready {
+            channels.push(CHANNEL_SMS);
         }
     }
 
@@ -217,6 +227,56 @@ pub fn build_email(event_type: &str, payload: &Value) -> (String, String) {
     (subject, body)
 }
 
+/// Кратък SMS текст за събитие — до ~160 знака.
+pub fn build_sms(event_type: &str, payload: &Value) -> String {
+    let code = payload.get("code").and_then(|x| x.as_str()).unwrap_or("");
+    match event_type {
+        crate::models::EVENT_ORDER_CREATED => format!("DoShop: поръчка {} е приета.", code),
+        crate::models::EVENT_ORDER_PAID => format!("DoShop: плащането за {} е получено.", code),
+        crate::models::EVENT_ORDER_CANCELLED => format!("DoShop: поръчка {} е анулирана.", code),
+        crate::models::EVENT_ORDER_SHIPPED => format!(
+            "DoShop: поръчка {} е изпратена. Очаквайте доставка.",
+            code
+        ),
+        crate::models::EVENT_CART_REMINDER => format!(
+            "DoShop: количката ви чака — довършете поръчката: {}",
+            payload.get("url").and_then(|x| x.as_str()).unwrap_or("")
+        ),
+        crate::models::EVENT_NEWSLETTER => payload
+            .get("subject")
+            .and_then(|x| x.as_str())
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "DoShop: новини от магазина".to_string()),
+        crate::models::EVENT_BIRTHDAY => "DoShop: честит рожден ден!".to_string(),
+        other => format!("DoShop: {}", other),
+    }
+}
+
+/// Телефон за SMS: от payload-а (поръчката) или от адрес на потребителя.
+async fn resolve_phone(user_id: &str, payload: &Value) -> String {
+    if let Some(p) = payload
+        .get("phone")
+        .and_then(|x| x.as_str())
+        .filter(|p| !p.trim().is_empty())
+    {
+        return p.trim().to_string();
+    }
+    query(&format!(
+        "SELECT phone FROM address WHERE user_id = type::thing({}) LIMIT 1",
+        sq(user_id)
+    ))
+    .await
+    .ok()
+    .and_then(|rows| {
+        rows.first()
+            .and_then(|v| v.get("phone"))
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string())
+    })
+    .unwrap_or_default()
+}
+
 /// Изпраща писмо чрез Alibaba Direct Mail SMTP (SMTPS/465 по подразбиране).
 async fn send_email(config: &SmtpConfig, to: &str, subject: &str, body: &str) -> Result<()> {
     use lettre::transport::smtp::authentication::Credentials;
@@ -293,6 +353,15 @@ async fn process_event(ev: &NotificationEvent) -> Result<bool> {
         CHANNEL_LOG => {
             tracing::info!("notify log {}: {} {}", ev.user_email, subject, body.replace('\n', " "));
             Ok(())
+        }
+        CHANNEL_SMS => {
+            let phone = resolve_phone(&ev.user_id, &payload).await;
+            if phone.is_empty() {
+                Err("err.sms_no_phone".to_string())
+            } else {
+                let text = build_sms(&ev.event_type, &payload);
+                crate::pages::sms_api::send_sms(&phone, &text).await
+            }
         }
         other => Err(format!("неизвестен канал {}", other)),
     };
@@ -381,6 +450,17 @@ mod tests {
         let (subject, body) = build_email("weird_event", &payload());
         assert!(subject.contains("weird_event"));
         assert!(!body.is_empty());
+    }
+
+    #[test]
+    fn build_sms_is_short_and_has_code() {
+        use crate::models::EVENT_ORDER_SHIPPED;
+        let text = build_sms(EVENT_ORDER_SHIPPED, &payload());
+        assert!(text.contains("SO261212AB1CD"), "код в SMS");
+        assert!(text.chars().count() <= 160, "SMS до 160 знака: {text}");
+
+        let text = build_sms("weird_event", &payload());
+        assert!(text.contains("weird_event"), "непознато събитие");
     }
 
     #[test]

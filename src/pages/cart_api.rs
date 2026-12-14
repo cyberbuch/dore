@@ -174,7 +174,7 @@ pub async fn cart_merge_local(token: String, local: Vec<OrderLineReq>) -> Result
 
     // Текущи server редове.
     let existing = query(&format!(
-        "SELECT id, product, variant, quantity FROM cart_item WHERE user = type::record({})",
+        "SELECT id, product, variant, quantity, saved FROM cart_item WHERE user = type::record({})",
         sq(&uid)
     ))
     .await
@@ -196,8 +196,10 @@ pub async fn cart_merge_local(token: String, local: Vec<OrderLineReq>) -> Result
             Some(r) => {
                 let id = r.get("id").and_then(|i| i.as_str()).unwrap_or("");
                 let q = r.get("quantity").and_then(|q| q.as_i64()).unwrap_or(0) + l.quantity;
+                // Ако артикулът е бил в „запазено за по-късно“, се връща в
+                // активната количка — иначе количеството се крие в запазените.
                 stmts.push(format!(
-                    "UPDATE type::record({}) SET quantity = {}, updated_at = time::now();",
+                    "UPDATE type::record({}) SET quantity = {}, saved = false, updated_at = time::now();",
                     sq(&id.to_string()),
                     q
                 ));

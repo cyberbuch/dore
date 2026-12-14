@@ -2,6 +2,7 @@
 
 pub mod backup;
 pub mod fx;
+pub mod graphql_api;
 pub mod guard;
 pub mod marketing;
 pub mod notifier;

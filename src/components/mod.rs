@@ -5,4 +5,5 @@ pub mod layout;
 pub mod push_bell;
 pub mod push_toasts;
 pub mod reviews;
+pub mod seller_badge;
 pub mod switchers;

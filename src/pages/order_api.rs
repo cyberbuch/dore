@@ -282,6 +282,7 @@ async fn load_lines(order_id: &str) -> Result<Vec<OrderLine>, String> {
                 quantity: v.get("quantity").and_then(|x| x.as_i64()).unwrap_or(0),
                 unit_price_cents: v.get("unit_price_cents").and_then(|x| x.as_i64()).unwrap_or(0),
                 variant_id: v.get("variant_id").and_then(|x| x.as_str()).map(|s| s.to_string()),
+                seller_id: v.get("seller_id").and_then(|x| x.as_str()).map(|s| s.to_string()),
                 product: None,
             })
         })
@@ -597,6 +598,11 @@ pub async fn place_order(
         .iter()
         .map(|l| {
             let a = &allocs[&format!("{}|{}", l.product_id, l.variant_id.clone().unwrap_or_default())];
+            // Продавач (marketplace): копира се от продукта към реда на поръчката.
+            let seller = products
+                .get(&l.product_id)
+                .and_then(|p| p.seller_id.clone())
+                .unwrap_or_default();
             serde_json::json!({
                 "id": l.product_id,
                 "vid": l.variant_id.clone().unwrap_or_default(),
@@ -604,6 +610,7 @@ pub async fn place_order(
                 "price": line_price(l),
                 "wh": a.warehouse_id,
                 "level": a.level_id,
+                "seller": seller,
             })
         })
         .collect();
@@ -646,6 +653,8 @@ pub async fn place_order(
              LET $pid = $line.id;\n\
              LET $vid = $line.vid;\n\
              LET $qty = $line.qty;\n\
+             LET $sid = IF $line.seller != '' {{ type::record($line.seller) }} ELSE {{ NONE }};\n\
+             LET $payout = IF $line.seller != '' {{ 'pending' }} ELSE {{ NONE }};\n\
              IF $vid != '' {{\n\
                  LET $qty_before = type::record($vid).reserved_quantity;\n\
                  UPDATE variant SET reserved_quantity = reserved_quantity + $qty \
@@ -653,7 +662,8 @@ pub async fn place_order(
                  LET $qty_after = type::record($vid).reserved_quantity;\n\
                  IF $qty_after - $qty_before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
                  CREATE order_line SET order_id = $order, product_id = type::record($pid), \
-                     variant_id = type::record($vid), quantity = $qty, unit_price_cents = $line.price;\n\
+                     variant_id = type::record($vid), quantity = $qty, unit_price_cents = $line.price, \
+                     seller_id = $sid, payout_status = $payout;\n\
                  CREATE stock_reservation SET order_id = $order, product_id = type::record($pid), \
                      variant_id = type::record($vid), quantity = $qty, status = 'active', \
                      warehouse = type::record($line.wh), level = type::record($line.level), \
@@ -665,7 +675,8 @@ pub async fn place_order(
                  LET $qty_after = type::record($pid).reserved_quantity;\n\
                  IF $qty_after - $qty_before != $qty {{ THROW 'err.insufficient_stock'; }};\n\
                  CREATE order_line SET order_id = $order, product_id = type::record($pid), \
-                     variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
+                     variant_id = NONE, quantity = $qty, unit_price_cents = $line.price, \
+                     seller_id = $sid, payout_status = $payout;\n\
                  CREATE stock_reservation SET order_id = $order, product_id = type::record($pid), \
                      variant_id = NONE, quantity = $qty, status = 'active', \
                      warehouse = type::record($line.wh), level = type::record($line.level), \

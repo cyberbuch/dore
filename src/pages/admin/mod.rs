@@ -12,6 +12,7 @@ pub mod products;
 pub mod settings;
 pub mod settings_backup;
 pub mod settings_2fa;
+pub mod sellers;
 pub mod settings_fx;
 pub mod settings_integrations;
 pub mod settings_marketing;

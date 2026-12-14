@@ -202,6 +202,9 @@ pub fn ProductDetail(id: String) -> Element {
                                 StockBadge { stock_quantity: eff_stock, reserved_quantity: eff_reserved, show_count: true }
                                 span { class: "muted small", "SKU: " "{code}" }
                             }
+                            if let Some(sid) = p.seller_id.clone() {
+                                crate::components::seller_badge::SellerBadge { seller_id: sid }
+                            }
                             if has_variants {
                                 div { class: "variant-picker",
                                     span { class: "label", {i18n::t("product.variant")} }

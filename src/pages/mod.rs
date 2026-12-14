@@ -28,6 +28,8 @@ pub mod pdf_api;
 pub mod profile;
 pub mod product_detail;
 pub mod products;
+pub mod seller;
+pub mod seller_api;
 pub mod push_api;
 pub mod settings_notifications;
 pub mod review_api;

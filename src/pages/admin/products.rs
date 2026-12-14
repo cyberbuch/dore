@@ -10,6 +10,7 @@ use crate::pages::admin_api::{
     upload_product_image, ProductSettings,
 };
 use crate::pages::catalog_api::list_categories;
+use crate::pages::seller_api::admin_list_sellers;
 use dioxus::prelude::*;
 
 #[component]
@@ -41,6 +42,7 @@ pub fn AdminProducts() -> Element {
     let mut f_images = use_signal(Vec::<String>::new);
     let mut uploading = use_signal(|| false);
     let mut f_category = use_signal(String::new);
+    let mut f_seller = use_signal(String::new);
     let mut f_active = use_signal(|| true);
     // AI: превод и SEO
     let mut f_name_en = use_signal(String::new);
@@ -81,6 +83,19 @@ pub fn AdminProducts() -> Element {
         Some(Ok(c)) => c.clone(),
         _ => vec![],
     };
+    // Продавачи (marketplace) за падащото меню — само админът ги вижда.
+    let sellers = use_server_future(move || {
+        let token = crate::auth::sess_token();
+        let _ = tick();
+        async move { admin_list_sellers(token).await }
+    })?;
+    let seller_list: Vec<(String, String)> = match &*sellers.read() {
+        Some(Ok(list)) => list
+            .iter()
+            .map(|s| (s.seller.id.clone(), s.seller.name.clone()))
+            .collect(),
+        _ => vec![],
+    };
 
     rsx! {
         AdminNav {}
@@ -104,7 +119,7 @@ pub fn AdminProducts() -> Element {
                     f_seo_desc_bg.set(String::new()); f_seo_desc_en.set(String::new());
                     f_seo_kw_bg.set(String::new()); f_seo_kw_en.set(String::new());
                     f_label_json.set(String::new());
-                    f_category.set(String::new()); f_active.set(true);
+                    f_category.set(String::new()); f_seller.set(String::new()); f_active.set(true);
                     f_variants.set(Vec::new());
                     editing.set(None); modal_open.set(true);
                 },
@@ -339,6 +354,7 @@ pub fn AdminProducts() -> Element {
                                                             f_seo_kw_en.set(prod.seo_keywords_en.clone().unwrap_or_default());
                                                             f_label_json.set(prod.label_data.clone().unwrap_or_default());
                                                             f_category.set(prod.category_id.clone().unwrap_or_default());
+                                                            f_seller.set(prod.seller_id.clone().unwrap_or_default());
                                                             f_active.set(prod.active);
                                                             editing.set(Some(prod.clone()));
                                                             modal_open.set(true);
@@ -444,6 +460,20 @@ pub fn AdminProducts() -> Element {
                     option { value: "", {i18n::t("catalog.all_categories")} }
                     for c in cats.iter() {
                         option { value: "{c.id}", "{c.name}" }
+                    }
+                }
+            }
+            if !seller_list.is_empty() {
+                div { class: "form-group",
+                    label { class: "label", {i18n::t("admin.products.seller")} }
+                    select {
+                        class: "input",
+                        value: "{f_seller}",
+                        onchange: move |e| f_seller.set(e.value()),
+                        option { value: "", {i18n::t("admin.products.seller_none")} }
+                        for (sid, sname) in seller_list.iter() {
+                            option { value: "{sid}", "{sname}" }
+                        }
                     }
                 }
             }
@@ -805,11 +835,13 @@ pub fn AdminProducts() -> Element {
                                     }
                                 })
                                 .collect();
+                            let seller = f_seller();
                             let result = save_product(
                                 token, eid, f_name(), f_code(), f_desc(),
                                 price_cents, stock, images,
                                 if cat.is_empty() { None } else { Some(cat) },
                                 f_active(), settings, variants,
+                                if seller.is_empty() { None } else { Some(seller) },
                             ).await;
                             busy.set(false);
                             match result {

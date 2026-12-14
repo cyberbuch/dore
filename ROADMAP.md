@@ -65,8 +65,8 @@
 - ✅ **Резервни копия/restore на SurrealDB** — админ „Направи backup в R2“ (JSON дъмп, папка `backups/`) + `scripts/backup.sh`/`restore.sh` + [docs/backups.md](docs/backups.md).
 - ✅ **Full-text търсене** (SurrealDB search analyzer, ngram 2..4 + BM25) — надграждане на 2.1; изискваше SurrealDB 4.1 + Rust SDK 4.1.
 - ✅ **hreflang/SEO за BG↔EN** — английска версия на `/en/...` с SSR на правилния език, `<html lang>`, canonical + `hreflang` alternates в хедъра и `xhtml:link` в sitemap.xml.
-- **Headless API v2 (GraphQL)** — ако клиент иска собствен storefront.
-- **Marketplace режим (продаваци)** — далечна цел.
+- ✅ **Headless API v2 (GraphQL)** — `POST /api/v2/graphql` с API ключ (същия като REST v1): `products`, `product`, `categories`, `orders`, `order`; `GET` отваря GraphQL Playground.
+- ✅ **Marketplace режим (продаваци)** — продавачи с комисиона и свързан акаунт, възлагане на продукти, атрибуция на редовете на поръчките, портал `/seller`, отчет и изплащане от админ.
 
 ### Извън обхвата (за спомен)
 
@@ -93,5 +93,4 @@
 
 ## Къде сме сега
 
-- **Фаза 0** и **Фаза 1** — готови напълно (0.1–1.8 ✅).
-- **Фаза 2** — 2.1–2.8 ✅ напълно. **Фаза 3** — 2FA, backup, full-text, FX v2, PWA, hreflang/SEO, web push ✅; остават GraphQL и marketplace.
+- **Фаза 0–3** — всички задачи ✅ (0.1–2.8, Фаза 3: 2FA, backup, full-text, мулти-валута v2, PWA, hreflang/SEO, web push, GraphQL, marketplace).

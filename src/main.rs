@@ -36,6 +36,7 @@ use pages::admin::reviews::AdminReviews;
 use pages::admin::rmas::AdminRmas;
 use pages::admin::products::AdminProducts;
 use pages::admin::nap::AdminNap;
+use pages::admin::sellers::AdminSellers;
 use pages::admin::settings::AdminSettings;
 use pages::admin::warehouses::AdminWarehouses;
 use pages::home::Home;
@@ -50,6 +51,7 @@ use pages::product_detail::ProductDetail;
 use pages::profile::Profile;
 use pages::settings_notifications::NotificationSettings;
 use pages::products::Products;
+use pages::seller::SellerPortal;
 
 #[derive(Clone, Routable, Debug, PartialEq)]
 pub enum Route {
@@ -74,6 +76,8 @@ pub enum Route {
     InvoicePreview { id: String },
     #[route("/profile")]
     Profile {},
+    #[route("/seller")]
+    SellerPortal {},
     #[route("/terms")]
     Terms {},
     #[route("/privacy")]
@@ -104,6 +108,8 @@ pub enum Route {
     AdminAudit {},
     #[route("/admin/warehouses")]
     AdminWarehouses {},
+    #[route("/admin/sellers")]
+    AdminSellers {},
     // Английска версия на витрината — същите страници под `/en/...`,
     // за да има отделни, индексируеми URL-и с hreflang alternates.
     #[route("/en")]
@@ -568,6 +574,12 @@ fn main() {
                 .route(
                     "/api/v1/orders/{id}",
                     axum::routing::get(crate::server::rest::order_detail),
+                )
+                // Headless API v2 — GraphQL (ROADMAP Фаза 3).
+                .route(
+                    "/api/v2/graphql",
+                    axum::routing::get(crate::server::graphql_api::playground)
+                        .post(crate::server::graphql_api::graphql),
                 )
                 .serve_dioxus_application(dioxus::prelude::ServeConfig::new(), App)
                 // Снимките пътуват base64 в JSON — вдигаме лимита над 5 MB файл.

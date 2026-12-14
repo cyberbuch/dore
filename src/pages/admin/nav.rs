@@ -40,6 +40,7 @@ pub fn AdminNav() -> Element {
                 AdminLink { to: "/admin/nap", label: i18n::t("admin.nav.nap"), current: current.clone() }
             }
             if role == crate::models::ROLE_ADMIN {
+                AdminLink { to: "/admin/sellers", label: i18n::t("admin.nav.sellers"), current: current.clone() }
                 AdminLink { to: "/admin/audit", label: i18n::t("admin.nav.audit"), current: current.clone() }
             }
         }

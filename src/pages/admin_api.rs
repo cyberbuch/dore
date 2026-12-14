@@ -120,6 +120,7 @@ pub async fn save_product(
     active: bool,
     settings: ProductSettings,
     variants: Vec<crate::models::VariantInput>,
+    seller_id: Option<String>,
 ) -> Result<Product, ServerFnError> {
     use crate::db::query;
     use crate::db_helpers::{sq, sq_opt};
@@ -131,10 +132,15 @@ pub async fn save_product(
     }
 
     let images_json = serde_json::to_string(&images).unwrap_or_else(|_| "[]".to_string());
+    // Продавач (marketplace): празно → NONE (собствен продукт на магазина).
+    let seller_sql = match seller_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(sid) => format!("type::record({})", sq(sid)),
+        None => "NONE".to_string(),
+    };
     let extra = format!(
         "name_en = {}, description_en = {}, seo_title_bg = {}, seo_title_en = {}, \
          seo_desc_bg = {}, seo_desc_en = {}, seo_keywords_bg = {}, seo_keywords_en = {}, \
-         label_data = {}",
+         label_data = {}, seller_id = {}",
         sq_opt(&settings.name_en),
         sq_opt(&settings.description_en),
         sq_opt(&settings.seo_title_bg),
@@ -144,6 +150,7 @@ pub async fn save_product(
         sq_opt(&settings.seo_keywords_bg),
         sq_opt(&settings.seo_keywords_en),
         sq_opt(&settings.label_data),
+        seller_sql,
     );
     let rows = if let Some(pid) = id.filter(|i| !i.is_empty()) {
         query(&format!(
@@ -2914,7 +2921,7 @@ pub async fn admin_create_order(
     }
 
     // Дедупликация по продукт и проверка на цените.
-    let mut merged: Vec<(String, i64, i64)> = Vec::new();
+    let mut merged: Vec<(String, i64, i64, String)> = Vec::new();
     for line in lines {
         if line.quantity < 1 {
             return Err(ServerFnError::new("err.invalid_quantity"));
@@ -2928,7 +2935,7 @@ pub async fn admin_create_order(
             continue;
         }
         let rows = query(&format!(
-            "SELECT price_cents, active FROM ONLY type::record({})",
+            "SELECT price_cents, active, seller_id FROM ONLY type::record({})",
             sq(&pid)
         ))
         .await
@@ -2938,10 +2945,16 @@ pub async fn admin_create_order(
             .and_then(|v| v.get("price_cents"))
             .and_then(|x| x.as_i64())
             .ok_or_else(|| ServerFnError::new("err.product_not_found"))?;
-        merged.push((pid, line.quantity, price));
+        let seller = rows
+            .first()
+            .and_then(|v| v.get("seller_id"))
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        merged.push((pid, line.quantity, price, seller));
     }
 
-    let total: i64 = merged.iter().map(|(_, q, price)| q * price).sum();
+    let total: i64 = merged.iter().map(|(_, q, price, _)| q * price).sum();
     let order_ident = format!("orders:{}", crate::models::random_alnum(20).to_lowercase());
     let code = crate::models::generate_order_code();
     let address_json =
@@ -2949,7 +2962,7 @@ pub async fn admin_create_order(
     // Разпределение по склад (MSI) — ръчната поръчка списва веднага.
     let mut allocs: std::collections::HashMap<String, crate::server::stock::Allocation> =
         std::collections::HashMap::new();
-    for (pid, qty, _) in merged.iter() {
+    for (pid, qty, _, _) in merged.iter() {
         let a = crate::server::stock::allocate_warehouse(pid, None, *qty)
             .await
             .map_err(ServerFnError::new)?;
@@ -2958,7 +2971,7 @@ pub async fn admin_create_order(
     let lines_json = serde_json::to_string(
         &merged
             .iter()
-            .map(|(pid, qty, price)| {
+            .map(|(pid, qty, price, seller)| {
                 let a = &allocs[pid];
                 serde_json::json!({
                     "id": pid,
@@ -2966,6 +2979,7 @@ pub async fn admin_create_order(
                     "price": price,
                     "wh": a.warehouse_id,
                     "level": a.level_id,
+                    "seller": seller,
                 })
             })
             .collect::<Vec<_>>(),
@@ -2983,6 +2997,8 @@ pub async fn admin_create_order(
          FOR $line IN $lines {{\n\
              LET $pid = $line.id;\n\
              LET $qty = $line.qty;\n\
+             LET $sid = IF $line.seller != '' {{ type::record($line.seller) }} ELSE {{ NONE }};\n\
+             LET $payout = IF $line.seller != '' {{ 'pending' }} ELSE {{ NONE }};\n\
              LET $qty_before = type::record($pid).stock_quantity;\n\
              UPDATE product SET stock_quantity = stock_quantity - $qty \
                  WHERE id = type::record($pid) AND stock_quantity >= $qty;\n\
@@ -2990,7 +3006,8 @@ pub async fn admin_create_order(
              IF $qty_after - $qty_before != -$qty {{ THROW 'err.insufficient_stock'; }};\n\
              UPDATE type::record($line.level) SET quantity = quantity - $qty;\n\
              CREATE order_line SET order_id = $order, product_id = type::record($pid), \
-                 variant_id = NONE, quantity = $qty, unit_price_cents = $line.price;\n\
+                 variant_id = NONE, quantity = $qty, unit_price_cents = $line.price, \
+                 seller_id = $sid, payout_status = $payout;\n\
              CREATE stock_reservation SET order_id = $order, product_id = type::record($pid), \
                  variant_id = NONE, quantity = $qty, status = 'committed', \
                  warehouse = type::record($line.wh), level = type::record($line.level), \

@@ -256,6 +256,37 @@ credentials дава Bearer токен; `api-stage.boxnow.bg` за тест и
 - **Валута — евро (€)**: България е в еврозоната от 2026 г. Сумата се
   форматира според езика — `79,99 €` (BG) / `79.99 €` (EN).
 
+## API за интеграции (REST v1 и GraphQL v2)
+
+- **REST v1** — `GET /api/v1/products`, `/api/v1/orders`, `/api/v1/orders/{id}`.
+- **GraphQL v2** — `POST /api/v2/graphql` (JSON `{query, variables, operationName}`);
+  `GET /api/v2/graphql` отваря GraphQL Playground. Заявки: `products(q, category,
+  limit, page)`, `product(code)`, `categories`, `orders(status, limit, page)`,
+  `order(id)` — каталог, категории и поръчки с редовете им.
+- Автентикация и за двете: API ключ в `X-API-Key: <key>` или
+  `Authorization: Bearer <key>`. Ключовете се създават в Админ → Настройки →
+  REST API ключове и се пазят само като SHA-256 хеш.
+- Изходящи webhooks с HMAC подпис (`X-DoShop-Signature`) и повторения.
+
+```bash
+curl -s http://127.0.0.1:8091/api/v2/graphql \
+  -H 'Content-Type: application/json' -H "X-API-Key: $DSK_KEY" \
+  -d '{"query":"{ products(q: \"мишка\", limit: 5) { total items { code name priceCents } } }"}'
+```
+
+## Marketplace (продавачи)
+
+- **Админ → Продавачи**: продавач със slug, комисиона % и по избор свързан
+  потребителски акаунт (имейл) — този акаунт получава портала `/seller`.
+- Продукт се възлага на продавач от формата на продукта (поле „Продавач“);
+  на страницата на продукта се показва името му.
+- При поръчка всеки ред копира продавача на продукта (`order_line.seller_id`);
+  потвърдените статуси (нова, платена, обработва се, изпълнена) влизат в
+  отчета: оборот, комисиона, нетно. „Изплати“ в списъка отбелязва
+  неизплатените редове като изплатени (`payout_status = paid`, `paid_at`).
+- Порталът `/seller` показва оборота, комисионата, нетното, за изплащане /
+  изплатено, продажбите и продуктите на продавача.
+
 ## Миграции и тестове
 
 ```bash

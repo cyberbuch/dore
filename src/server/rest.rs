@@ -18,7 +18,7 @@ pub fn hash_key(key: &str) -> String {
     hex::encode(sha2::Sha256::digest(key.trim().as_bytes()))
 }
 
-async fn authenticate(headers: &HeaderMap) -> std::result::Result<String, StatusCode> {
+pub(crate) async fn authenticate(headers: &HeaderMap) -> std::result::Result<String, StatusCode> {
     let key = headers
         .get("x-api-key")
         .and_then(|v| v.to_str().ok())

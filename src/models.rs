@@ -142,6 +142,8 @@ pub struct Product {
     pub seo_keywords_en: Option<String>,
     /// Извлечени от етикет/спецификация (AI) — JSON текст.
     pub label_data: Option<String>,
+    /// Продавач (marketplace), ако продуктът е на външен продавач.
+    pub seller_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<Category>,
 }
@@ -359,6 +361,7 @@ impl Product {
                 .get("category_id")
                 .and_then(|x| x.as_str())
                 .map(|x| x.to_string()),
+            seller_id: opt(v, "seller_id"),
             avg_rating: v.get("avg_rating").and_then(|x| x.as_f64()).unwrap_or(0.0),
             review_count: v.get("review_count").and_then(|x| x.as_i64()).unwrap_or(0),
             vat_rate: v.get("vat_rate").and_then(|x| x.as_f64()).unwrap_or(20.0),
@@ -525,6 +528,8 @@ pub struct OrderLine {
     pub unit_price_cents: i64,
     /// Вариант, ако е поръчан такъв.
     pub variant_id: Option<String>,
+    /// Продавач (marketplace), ако продуктът е негов — копира се при поръчка.
+    pub seller_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub product: Option<Product>,
 }
@@ -1122,4 +1127,79 @@ pub struct Rma {
 pub struct RmaList {
     pub items: Vec<Rma>,
     pub pagination: Pagination,
+}
+
+// ---------- Marketplace (продавачи) — ROADMAP Фаза 3 ----------
+
+/// Комиссия по подразбиране на платформата (процент от оборота на продавача).
+pub const DEFAULT_SELLER_COMMISSION: f64 = 10.0;
+pub const PAYOUT_PENDING: &str = "pending";
+pub const PAYOUT_PAID: &str = "paid";
+
+/// Продавач в marketplace режима.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Seller {
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+    pub email: String,
+    /// Свързан потребителски акаунт за портала на продавача (`/seller`).
+    pub user_id: Option<String>,
+    /// Комиссия на платформата в проценти (0..100).
+    pub commission_percent: f64,
+    pub active: bool,
+    pub created_at: Option<String>,
+}
+
+impl Seller {
+    pub fn from_value(v: &serde_json::Value) -> Option<Self> {
+        let s = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let opt = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|x| x.to_string());
+        let id = s("id");
+        if id.is_empty() {
+            return None;
+        }
+        let commission = v
+            .get("commission_percent")
+            .and_then(|x| x.as_f64())
+            .unwrap_or(DEFAULT_SELLER_COMMISSION)
+            .clamp(0.0, 100.0);
+        Some(Seller {
+            id,
+            name: s("name"),
+            slug: s("slug"),
+            email: s("email"),
+            user_id: opt("user_id"),
+            commission_percent: commission,
+            active: v.get("active").and_then(|x| x.as_bool()).unwrap_or(true),
+            created_at: opt("created_at"),
+        })
+    }
+}
+
+#[cfg(test)]
+mod seller_tests {
+    use super::*;
+
+    #[test]
+    fn seller_from_value_clamps_commission_and_defaults() {
+        let v = serde_json::json!({
+            "id": "seller:1", "name": "A", "slug": "a", "email": "a@b.bg",
+            "commission_percent": 150.0, "active": true
+        });
+        let s = Seller::from_value(&v).expect("seller");
+        assert_eq!(s.commission_percent, 100.0);
+        assert_eq!(s.id, "seller:1");
+
+        let v2 = serde_json::json!({
+            "id": "seller:2", "name": "B", "slug": "b", "email": "b@b.bg"
+        });
+        let s2 = Seller::from_value(&v2).expect("seller");
+        assert_eq!(s2.commission_percent, DEFAULT_SELLER_COMMISSION);
+        assert!(s2.active, "липсващото active е true по подразбиране");
+
+        let v3 = serde_json::json!({ "name": "без id" });
+        assert!(Seller::from_value(&v3).is_none());
+    }
 }

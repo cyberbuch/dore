@@ -7,7 +7,6 @@
 //! сървър, а ние го удостоверяваме с VAPID.
 
 use base64::Engine;
-use p256::elliptic_curve::sec1::ToEncodedPoint;
 use sad_web_push::{
     ContentEncoding, HyperWebPushClient, SubscriptionInfo, VapidSignatureBuilder, WebPushClient,
     WebPushMessageBuilder,
@@ -76,7 +75,7 @@ fn generate_vapid() -> (String, String) {
             break secret;
         }
     };
-    let point = secret.public_key().to_encoded_point(false);
+    let point = secret.public_key().to_sec1_point(false);
     let public = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(point.as_bytes());
     let pkcs8 = secret
         .to_pkcs8_der()
@@ -91,8 +90,7 @@ pub async fn vapid_public_key() -> String {
             return key;
         }
     }
-    let (public, private) = generate_once().await;
-    public
+    generate_once().await.0
 }
 
 /// Генерира двойката само веднъж — дори да се извика паралелно от няколко

@@ -277,11 +277,12 @@ async fn resolve_phone(user_id: &str, payload: &Value) -> String {
     .unwrap_or_default()
 }
 
-/// Изпраща писмо чрез Alibaba Direct Mail SMTP (SMTPS/465 по подразбиране).
-async fn send_email(config: &SmtpConfig, to: &str, subject: &str, body: &str) -> Result<()> {
-    use lettre::transport::smtp::authentication::Credentials;
-    use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-
+fn build_message(
+    config: &SmtpConfig,
+    to: &str,
+    subject: &str,
+    body: &str,
+) -> Result<lettre::Message> {
     let from: lettre::message::Mailbox = config
         .from
         .parse()
@@ -289,12 +290,21 @@ async fn send_email(config: &SmtpConfig, to: &str, subject: &str, body: &str) ->
     let recipient: lettre::message::Mailbox = to
         .parse()
         .map_err(|_| AppError::Validation("err.email_invalid".to_string()))?;
-    let message = Message::builder()
+    lettre::Message::builder()
         .from(from)
         .to(recipient)
         .subject(subject)
+        .header(lettre::message::header::ContentType::TEXT_PLAIN)
         .body(body.to_string())
-        .map_err(|_| AppError::Validation("err.smtp_from_invalid".to_string()))?;
+        .map_err(|_| AppError::Validation("err.smtp_from_invalid".to_string()))
+}
+
+/// Изпраща писмо чрез Alibaba Direct Mail SMTP (SMTPS/465 по подразбиране).
+async fn send_email(config: &SmtpConfig, to: &str, subject: &str, body: &str) -> Result<()> {
+    use lettre::transport::smtp::authentication::Credentials;
+    use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
+
+    let message = build_message(config, to, subject, body)?;
 
     let credentials = Credentials::new(config.user.clone(), config.password.clone());
     let mailer: AsyncSmtpTransport<Tokio1Executor> =
@@ -499,5 +509,66 @@ mod tests {
         let (subject, body) = build_email(EVENT_BIRTHDAY, &bday);
         assert!(subject.contains("рожден"), "тема за рожден ден");
         assert!(body.contains("Иван"), "обръщение по име");
+    }
+
+    #[test]
+    fn email_message_encodes_utf8() {
+        use base64::Engine;
+
+        let cfg = SmtpConfig {
+            from: "DoShop <no-reply@doshop.bg>".to_string(),
+            ..Default::default()
+        };
+        let subject = "DoShop: възстановяване на парола";
+        let body = "Здравейте,\n\nТова е тестово писмо — фактура № 2026000001.";
+        let msg = build_message(&cfg, "user@example.com", subject, body).unwrap();
+        let raw = msg.formatted();
+        let text = String::from_utf8(raw).expect("MIME е ASCII/UTF-8");
+        let (head, body_encoded) = text.split_once("\r\n\r\n").expect("headers/body");
+        let lower = head.to_ascii_lowercase();
+
+        assert!(
+            lower.contains("content-type: text/plain; charset=utf-8"),
+            "липсва charset=utf-8: {head}"
+        );
+        assert!(lower.contains("content-transfer-encoding: base64"));
+        assert!(head.contains("Subject: DoShop: =?utf-8?"));
+
+        let subject_raw = head
+            .lines()
+            .skip_while(|l| !l.starts_with("Subject:"))
+            .skip(1)
+            .take_while(|l| l.starts_with(' ') || l.starts_with('\t'))
+            .fold(
+                head.lines()
+                    .find(|l| l.starts_with("Subject:"))
+                    .unwrap()
+                    .trim_start_matches("Subject:")
+                    .trim()
+                    .to_string(),
+                |mut acc, l| {
+                    acc.push(' ');
+                    acc.push_str(l.trim());
+                    acc
+                },
+            );
+        let mut decoded_subject = String::new();
+        for word in subject_raw.split_whitespace() {
+            if let Some(rest) = word.strip_prefix("=?utf-8?b?") {
+                let b64 = rest.trim_end_matches("?=");
+                decoded_subject.push_str(
+                    &String::from_utf8(base64::engine::general_purpose::STANDARD.decode(b64).unwrap())
+                        .unwrap(),
+                );
+            }
+        }
+        assert_eq!(decoded_subject, "възстановяване на парола");
+
+        let clean: String = body_encoded.split_whitespace().collect();
+        let decoded_body = base64::engine::general_purpose::STANDARD
+            .decode(clean)
+            .expect("base64 тяло");
+        let decoded_body = String::from_utf8(decoded_body).unwrap();
+        assert_eq!(decoded_body.replace("\r\n", "\n"), body);
     }
 }

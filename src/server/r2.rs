@@ -131,37 +131,95 @@ fn extension_for(content_type: &str, file_name: &str) -> Option<&'static str> {
     }
 }
 
+/// Цел за S3 PUT (SigV4, path-style) — обща за Cloudflare R2 и за backup S3.
+pub struct S3Target {
+    pub endpoint: String,
+    pub authority: String,
+    pub bucket: String,
+    pub region: String,
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+impl S3Target {
+    pub fn new(
+        endpoint: &str,
+        bucket: &str,
+        region: &str,
+        access_key: &str,
+        secret_key: &str,
+    ) -> Self {
+        let endpoint = endpoint.trim().trim_end_matches('/').to_string();
+        let authority = endpoint
+            .split_once("://")
+            .map(|(_, rest)| rest)
+            .unwrap_or(&endpoint)
+            .to_string();
+        Self {
+            endpoint,
+            authority,
+            bucket: bucket.trim().to_string(),
+            region: if region.trim().is_empty() {
+                "us-east-1".to_string()
+            } else {
+                region.trim().to_string()
+            },
+            access_key: access_key.trim().to_string(),
+            secret_key: secret_key.trim().to_string(),
+        }
+    }
+}
+
 async fn put_object(
     config: &R2Config,
     key: &str,
     content_type: &str,
     bytes: &[u8],
 ) -> Result<(), &'static str> {
-    let url = format!("{}/{}/{}", config.endpoint, config.bucket, key);
+    let target = S3Target::new(
+        &config.endpoint,
+        &config.bucket,
+        "auto",
+        &config.access_key,
+        &config.secret_key,
+    );
+    s3_put_object(&target, key, content_type, bytes)
+        .await
+        .map_err(|_| "err.image_upload")
+}
+
+/// PUT обект в S3-съвместимо хранилище (AWS SigV4, path-style).
+pub async fn s3_put_object(
+    target: &S3Target,
+    key: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Result<(), &'static str> {
+    let url = format!("{}/{}/{}", target.endpoint, target.bucket, key);
     let payload_hash = sha256_hex(bytes);
     let amz_date = amz_date_now();
     let date = &amz_date[..8];
-    let path = format!("/{}/{}", config.bucket, key);
+    let path = format!("/{}/{}", target.bucket, key);
 
     let headers = [
-        ("host", config.authority.as_str()),
+        ("host", target.authority.as_str()),
         ("x-amz-content-sha256", payload_hash.as_str()),
         ("x-amz-date", amz_date.as_str()),
     ];
     let signed_headers = "host;x-amz-content-sha256;x-amz-date";
     let canonical = canonical_request("PUT", &path, &headers, signed_headers, &payload_hash);
-    let scope = format!("{}/auto/s3/aws4_request", date);
+    let scope = format!("{}/{}/s3/aws4_request", date, target.region);
     let string_to_sign = format!(
         "AWS4-HMAC-SHA256\n{}\n{}\n{}",
         amz_date,
         scope,
         sha256_hex(canonical.as_bytes())
     );
-    let key_bytes = signing_key(&config.secret_key, date, "auto", "s3");
+    let key_bytes = signing_key(&target.secret_key, date, &target.region, "s3");
     let signature = hex::encode(hmac_sha256(&key_bytes, string_to_sign.as_bytes()));
     let authorization = format!(
         "AWS4-HMAC-SHA256 Credential={}/{}, SignedHeaders={}, Signature={}",
-        config.access_key, scope, signed_headers, signature
+        target.access_key, scope, signed_headers, signature
     );
 
     let response = reqwest::Client::new()
@@ -174,19 +232,19 @@ async fn put_object(
         .send()
         .await
         .map_err(|e| {
-            tracing::warn!("R2 upload failed: {}", e);
-            "err.image_upload"
+            tracing::warn!("S3 upload failed: {}", e);
+            "err.s3_upload_failed"
         })?;
 
     let status = response.status();
     if !status.is_success() {
         let body: String = response.text().await.unwrap_or_default();
         tracing::warn!(
-            "R2 upload rejected: {} {}",
+            "S3 upload rejected: {} {}",
             status,
             body.chars().take(300).collect::<String>()
         );
-        return Err("err.image_upload");
+        return Err("err.s3_upload_failed");
     }
     Ok(())
 }
@@ -248,6 +306,19 @@ fn canonical_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn s3_target_parses_authority_and_defaults_region() {
+        let t = S3Target::new("https://s3.eu-central-1.amazonaws.com/", "bkt", "", "AK", "SK");
+        assert_eq!(t.endpoint, "https://s3.eu-central-1.amazonaws.com");
+        assert_eq!(t.authority, "s3.eu-central-1.amazonaws.com");
+        assert_eq!(t.region, "us-east-1");
+        assert_eq!(t.bucket, "bkt");
+        let t2 = S3Target::new("http://minio:9000", "b", "auto", " a ", " s ");
+        assert_eq!(t2.authority, "minio:9000");
+        assert_eq!(t2.region, "auto");
+        assert_eq!(t2.access_key, "a");
+    }
 
     #[test]
     fn sigv4_matches_aws_documented_example() {

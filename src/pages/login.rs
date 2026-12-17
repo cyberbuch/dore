@@ -290,6 +290,10 @@ pub fn Login() -> Element {
                     }
                 }
 
+                div { class: "auth-alt", style: "margin-top: 0; margin-bottom: 12px;",
+                    Link { to: i18n::url("/forgot-password"), {i18n::t("auth.forgot")} }
+                }
+
                 Button {
                     text: if loading() { i18n::t("auth.login.busy").to_string() } else { i18n::t("auth.login.action").to_string() },
                     onclick: move |_| submit(),

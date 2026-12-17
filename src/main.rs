@@ -43,6 +43,8 @@ use pages::home::Home;
 use pages::invoice_preview::InvoicePreview;
 use pages::legal::{Privacy, Terms};
 use pages::login::{Login, Register};
+use pages::forgot_password::ForgotPassword;
+use pages::reset_password::ResetPassword;
 use pages::not_found::NotFound;
 use pages::order_detail::OrderDetail;
 use pages::orders::Orders;
@@ -148,6 +150,14 @@ pub enum Route {
     LoginEn {},
     #[route("/en/register")]
     RegisterEn {},
+    #[route("/forgot-password")]
+    ForgotPassword {},
+    #[route("/reset-password")]
+    ResetPassword {},
+    #[route("/en/forgot-password")]
+    ForgotPasswordEn {},
+    #[route("/en/reset-password")]
+    ResetPasswordEn {},
     #[end_layout]
     #[route("/:..segments")]
     NotFound { segments: Vec<String> },
@@ -228,6 +238,16 @@ fn LoginEn() -> Element {
 #[component]
 fn RegisterEn() -> Element {
     rsx! { Register {} }
+}
+
+#[component]
+fn ForgotPasswordEn() -> Element {
+    rsx! { ForgotPassword {} }
+}
+
+#[component]
+fn ResetPasswordEn() -> Element {
+    rsx! { ResetPassword {} }
 }
 
 /// Страници без обвивка (вход/регистрация) — локала се прилага от пътя.

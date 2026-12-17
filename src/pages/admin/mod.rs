@@ -17,5 +17,7 @@ pub mod settings_fx;
 pub mod settings_integrations;
 pub mod settings_marketing;
 pub mod settings_push;
+pub mod settings_s3;
 pub mod settings_sms;
+pub mod settings_smtp;
 pub mod warehouses;

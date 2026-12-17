@@ -1,6 +1,5 @@
 use crate::components::common::{Alert, Button, LoadingSpinner};
 use crate::i18n::{self, tr};
-use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin::settings_2fa::TwoFactorCard;
 use crate::pages::admin::settings_backup::BackupCard;
@@ -8,16 +7,18 @@ use crate::pages::admin::settings_fx::FxCard;
 use crate::pages::admin::settings_integrations::IntegrationsCards;
 use crate::pages::admin::settings_marketing::MarketingCard;
 use crate::pages::admin::settings_push::PushCard;
+use crate::pages::admin::settings_s3::S3BackupCard;
 use crate::pages::admin::settings_sms::SmsCard;
+use crate::pages::admin::settings_smtp::{PasswordResetCard, SmtpCard};
 use crate::pages::admin_api::{
     ai_test, boxnow_test, get_ai_settings, get_airwallex_settings, get_boxnow_settings,
     get_econt_settings,
-    get_oss_settings, get_paysera_settings, get_r2_settings, get_smtp_settings,
+    get_oss_settings, get_paysera_settings, get_r2_settings,
     get_speedy_settings, get_stripe_enabled, plugin_catalog, save_ai_settings,
     save_airwallex_settings, save_boxnow_settings, save_econt_settings, save_oss_settings,
-    save_paysera_settings, save_r2_settings, save_smtp_settings, save_speedy_settings,
-    save_stripe_enabled, smtp_test, econt_test, speedy_test, AiSettings, AirwallexSettings,
-    BoxNowSettings, EcontSettings, PayseraSettings, PluginInfo, R2Settings, SmtpSettings,
+    save_paysera_settings, save_r2_settings, save_speedy_settings,
+    save_stripe_enabled, econt_test, speedy_test, AiSettings, AirwallexSettings,
+    BoxNowSettings, EcontSettings, PayseraSettings, PluginInfo, R2Settings,
     SpeedySettings,
 };
 use crate::pages::order_api::vies_check;
@@ -35,6 +36,8 @@ pub fn AdminSettings() -> Element {
     }
 
     let mut tick = use_signal(|| 0i32);
+    // Активен таб: general | smtp | s3.
+    let mut tab = use_signal(|| "general".to_string());
     let mut loaded = use_signal(|| false);
     let mut f_name = use_signal(String::new);
     let mut f_eik = use_signal(String::new);
@@ -57,19 +60,6 @@ pub fn AdminSettings() -> Element {
     let mut r2_busy = use_signal(|| false);
     let mut r2_error = use_signal(|| None::<String>);
     let mut r2_saved = use_signal(|| false);
-
-    let mut smtp_loaded = use_signal(|| false);
-    let mut f_smtp_host = use_signal(String::new);
-    let mut f_smtp_port = use_signal(|| "465".to_string());
-    let mut f_smtp_user = use_signal(String::new);
-    let mut f_smtp_password = use_signal(String::new);
-    let mut f_smtp_from = use_signal(String::new);
-    let mut f_smtp_test_to = use_signal(String::new);
-    let mut smtp_busy = use_signal(|| false);
-    let mut smtp_error = use_signal(|| None::<String>);
-    let mut smtp_saved = use_signal(|| false);
-    let mut smtp_test_busy = use_signal(|| false);
-    let mut smtp_test_ok = use_signal(|| false);
 
     let mut plugins_loaded = use_signal(|| false);
     let mut speedy_loaded = use_signal(|| false);
@@ -178,12 +168,6 @@ pub fn AdminSettings() -> Element {
         async move { get_r2_settings(token).await }
     })?;
 
-    let smtp = use_server_future(move || {
-        let token = crate::auth::sess_token();
-        let _ = tick();
-        async move { get_smtp_settings(token).await }
-    })?;
-
     let plugins = use_server_future(move || {
         let token = crate::auth::sess_token();
         let _ = tick();
@@ -261,20 +245,6 @@ pub fn AdminSettings() -> Element {
             f_r2_public.set(s.public_base_url.clone());
             f_r2_endpoint.set(s.endpoint.clone());
             r2_loaded.set(true);
-        }
-    }
-
-    if !smtp_loaded() {
-        if let Some(Ok(s)) = &*smtp.read() {
-            f_smtp_host.set(s.host.clone());
-            f_smtp_port.set(s.port.clone());
-            f_smtp_user.set(s.user.clone());
-            f_smtp_password.set(s.password.clone());
-            f_smtp_from.set(s.from.clone());
-            if let Some(u) = crate::auth::CURRENT_USER.peek().clone() {
-                f_smtp_test_to.set(u.email.clone());
-            }
-            smtp_loaded.set(true);
         }
     }
 
@@ -391,6 +361,24 @@ pub fn AdminSettings() -> Element {
         AdminNav {}
         div { class: "page-head", h1 { {i18n::t("admin.settings.title")} } }
 
+        div { class: "toolbar", style: "margin-bottom: 6px;",
+            button {
+                class: if tab() == "general" { "btn btn-primary btn-sm" } else { "btn btn-secondary btn-sm" },
+                onclick: move |_| tab.set("general".to_string()),
+                {i18n::t("admin.settings.tab_general")}
+            }
+            button {
+                class: if tab() == "smtp" { "btn btn-primary btn-sm" } else { "btn btn-secondary btn-sm" },
+                onclick: move |_| tab.set("smtp".to_string()),
+                {i18n::t("admin.settings.tab_smtp")}
+            }
+            button {
+                class: if tab() == "s3" { "btn btn-primary btn-sm" } else { "btn btn-secondary btn-sm" },
+                onclick: move |_| tab.set("s3".to_string()),
+                {i18n::t("admin.settings.tab_s3")}
+            }
+        }
+
         if let Some(err) = error().as_ref() {
             Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
         }
@@ -398,6 +386,13 @@ pub fn AdminSettings() -> Element {
             Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
         }
 
+        if tab() == "smtp" {
+            SmtpCard {}
+            PasswordResetCard {}
+        } else if tab() == "s3" {
+            S3BackupCard {}
+            BackupCard {}
+        } else {
         match &*settings.read() {
             None => rsx! { LoadingSpinner {} },
             Some(_) => rsx! {
@@ -517,96 +512,6 @@ pub fn AdminSettings() -> Element {
                                         }
                                     });
                                 },
-                            }
-                        },
-                    }
-                }
-
-                div { class: "card", style: "max-width: 720px; margin-top: 20px;",
-                    h2 { style: "margin-top: 0;", {i18n::t("admin.settings.smtp_title")} }
-                    p { class: "hint", style: "margin-bottom: 14px;", {i18n::t("admin.settings.smtp_hint")} }
-
-                    if let Some(err) = smtp_error().as_ref() {
-                        Alert { message: err.clone(), alert_type: Some("danger".to_string()) }
-                    }
-                    if smtp_saved() {
-                        Alert { message: i18n::t("admin.settings.saved").to_string(), alert_type: Some("success".to_string()) }
-                    }
-                    if smtp_test_ok() {
-                        Alert { message: i18n::t("admin.settings.smtp_test_sent").to_string(), alert_type: Some("success".to_string()) }
-                    }
-
-                    match &*smtp.read() {
-                        None => rsx! { LoadingSpinner {} },
-                        Some(_) => rsx! {
-                            setting_field { label: i18n::t("admin.settings.smtp_host"), value: f_smtp_host }
-                            setting_field { label: i18n::t("admin.settings.smtp_port"), value: f_smtp_port }
-                            setting_field { label: i18n::t("admin.settings.smtp_user"), value: f_smtp_user }
-                            div { class: "form-group",
-                                label { class: "label", {i18n::t("admin.settings.smtp_password")} }
-                                input {
-                                    r#type: "password",
-                                    class: "input",
-                                    value: "{f_smtp_password}",
-                                    oninput: move |e| f_smtp_password.set(e.value()),
-                                }
-                            }
-                            setting_field { label: i18n::t("admin.settings.smtp_from"), value: f_smtp_from }
-
-                            div { style: "display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;",
-                                div { class: "form-group", style: "flex: 1; min-width: 220px;",
-                                    label { class: "label", {i18n::t("admin.settings.smtp_test_to")} }
-                                    input {
-                                        class: "input",
-                                        value: "{f_smtp_test_to}",
-                                        oninput: move |e| f_smtp_test_to.set(e.value()),
-                                    }
-                                }
-                                Button {
-                                    text: if smtp_test_busy() { i18n::t("common.loading") } else { i18n::t("admin.settings.smtp_test") },
-                                    disabled: Some(smtp_test_busy()),
-                                    onclick: move |_| {
-                                        let token = crate::auth::sess_token();
-                                        let to = f_smtp_test_to().trim().to_string();
-                                        if to.is_empty() {
-                                            smtp_error.set(Some(i18n::t("err.email_invalid").to_string()));
-                                            return;
-                                        }
-                                        smtp_test_busy.set(true);
-                                        smtp_error.set(None);
-                                        smtp_test_ok.set(false);
-                                        spawn(async move {
-                                            match smtp_test(token, to).await {
-                                                Ok(_) => { smtp_test_busy.set(false); smtp_test_ok.set(true); }
-                                                Err(e) => { smtp_test_busy.set(false); smtp_error.set(Some(tr(&e.to_string()))); }
-                                            }
-                                        });
-                                    },
-                                }
-                                Button {
-                                    text: if smtp_busy() { i18n::t("common.loading") } else { i18n::t("common.save") },
-                                    disabled: Some(smtp_busy()),
-                                    onclick: move |_| {
-                                        let token = crate::auth::sess_token();
-                                        let s = SmtpSettings {
-                                            host: f_smtp_host().trim().to_string(),
-                                            port: f_smtp_port().trim().to_string(),
-                                            user: f_smtp_user().trim().to_string(),
-                                            password: f_smtp_password().trim().to_string(),
-                                            from: f_smtp_from().trim().to_string(),
-                                        };
-                                        smtp_busy.set(true);
-                                        smtp_error.set(None);
-                                        smtp_saved.set(false);
-                                        smtp_test_ok.set(false);
-                                        spawn(async move {
-                                            match save_smtp_settings(token, s).await {
-                                                Ok(_) => { smtp_busy.set(false); smtp_saved.set(true); }
-                                                Err(e) => { smtp_busy.set(false); smtp_error.set(Some(tr(&e.to_string()))); }
-                                            }
-                                        });
-                                    },
-                                }
                             }
                         },
                     }
@@ -1227,9 +1132,9 @@ pub fn AdminSettings() -> Element {
         MarketingCard {}
         SmsCard {}
         FxCard {}
-        BackupCard {}
         TwoFactorCard {}
         PushCard {}
+        }
     }
 }
 

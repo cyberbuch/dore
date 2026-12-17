@@ -331,6 +331,24 @@ pub async fn smtp_test(to: &str) -> std::result::Result<(), String> {
         })
 }
 
+/// Изпраща произволно писмо директно през SMTP настройките (без опашката) —
+/// напр. връзка за възстановяване на парола.
+pub async fn send_direct(to: &str, subject: &str, body: &str) -> std::result::Result<(), String> {
+    let config = load_smtp_config().await?;
+    if !config.configured() {
+        return Err("err.smtp_not_configured".to_string());
+    }
+    if to.trim().is_empty() {
+        return Err("err.email_invalid".to_string());
+    }
+    send_email(&config, to.trim(), subject, body)
+        .await
+        .map_err(|e| {
+            tracing::warn!("send_direct failed: {}", e);
+            "err.smtp_test_failed".to_string()
+        })
+}
+
 const MAX_ATTEMPTS: i64 = 5;
 
 /// Обработва едно събитие от опашката.

@@ -1121,6 +1121,62 @@ translations! {
         bg: "Профилът ви не е свързан с продавач.",
         en: "Your account is not linked to a seller."
     },
+    // Настройки: табове SMTP/парола и S3 архивиране
+    "admin.settings.tab_general" => { bg: "Общи", en: "General" },
+    "admin.settings.tab_smtp" => { bg: "SMTP и възстановяване на парола", en: "SMTP & password recovery" },
+    "admin.settings.tab_s3" => { bg: "S3 архивиране", en: "S3 backup" },
+    "admin.pwreset.title" => { bg: "Възстановяване на парола", en: "Password recovery" },
+    "admin.pwreset.hint" => {
+        bg: "Клиентите могат да поискат линк за нова парола от страницата за вход („Забравена парола?“). Писмото тръгва през SMTP настройките по-горе; линкът е валиден 1 час и след смяна всички сесии се прекратяват.",
+        en: "Customers can request a new-password link from the sign-in page (“Forgot password?”). The email goes through the SMTP settings above; the link is valid for 1 hour and all sessions are revoked after the change."
+    },
+    "admin.pwreset.enabled" => { bg: "Разреши „Забравена парола“", en: "Enable “Forgot password”" },
+    "admin.s3.title" => { bg: "S3 архивиране на базата", en: "Database S3 backup" },
+    "admin.s3.hint" => {
+        bg: "S3-съвместимо хранилище (AWS S3, MinIO, Cloudflare R2) за JSON дъмп на базата. За Cloudflare R2 регионът е auto.",
+        en: "S3-compatible storage (AWS S3, MinIO, Cloudflare R2) for the JSON database dump. For Cloudflare R2 the region is auto."
+    },
+    "admin.s3.endpoint" => { bg: "Endpoint", en: "Endpoint" },
+    "admin.s3.region" => { bg: "Регион", en: "Region" },
+    "admin.s3.bucket" => { bg: "Bucket", en: "Bucket" },
+    "admin.s3.access_key" => { bg: "Access key ID", en: "Access key ID" },
+    "admin.s3.secret_key" => { bg: "Secret access key", en: "Secret access key" },
+    "admin.s3.prefix" => { bg: "Папка (prefix)", en: "Folder (prefix)" },
+    "admin.s3.run" => { bg: "Направи backup сега", en: "Back up now" },
+    "admin.s3.done" => { bg: "Backup качен", en: "Backup uploaded" },
+    "auth.forgot" => { bg: "Забравена парола?", en: "Forgot password?" },
+    "forgot.title" => { bg: "Възстановяване на парола", en: "Password recovery" },
+    "forgot.hint" => {
+        bg: "Въведете имейла на акаунта си — ще получите връзка за нова парола.",
+        en: "Enter your account email — we will send you a link to set a new password."
+    },
+    "forgot.action" => { bg: "Изпрати връзка", en: "Send the link" },
+    "forgot.sent" => {
+        bg: "Ако има акаунт с този имейл, изпратихме писмо с връзка за нова парола.",
+        en: "If an account with this email exists, we have sent a link to set a new password."
+    },
+    "forgot.back" => { bg: "Към вход", en: "Back to sign in" },
+    "reset.title" => { bg: "Нова парола", en: "New password" },
+    "reset.hint" => { bg: "Въведете новата си парола (поне 6 знака).", en: "Enter your new password (at least 6 characters)." },
+    "reset.action" => { bg: "Смени паролата", en: "Change password" },
+    "reset.done" => {
+        bg: "Паролата е сменена. Можете да влезете с новата парола.",
+        en: "Password changed. You can now sign in with the new password."
+    },
+    "err.password_reset_disabled" => { bg: "Възстановяването на парола е изключено.", en: "Password recovery is disabled." },
+    "err.reset_token_invalid" => {
+        bg: "Връзката е невалидна или изтекла. Поискайте нова.",
+        en: "The link is invalid or expired. Please request a new one."
+    },
+    "err.s3_not_configured" => {
+        bg: "S3 архивирането не е конфигурирано (endpoint, bucket, ключове).",
+        en: "S3 backup is not configured (endpoint, bucket, keys)."
+    },
+    "err.s3_upload_failed" => { bg: "Качването в S3 се провали.", en: "S3 upload failed." },
+    "err.s3_endpoint_invalid" => {
+        bg: "Endpoint трябва да започва с http:// или https://.",
+        en: "Endpoint must start with http:// or https://."
+    },
     "err.smtp_not_configured" => {
         bg: "SMTP не е конфигуриран — писмата се записват само в лога.",
         en: "SMTP is not configured — messages are logged only."

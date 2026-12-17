@@ -30,20 +30,35 @@ fn price_to_cents(value: &str) -> Option<i64> {
 
 #[cfg(feature = "web")]
 fn percent_decode(value: &str) -> String {
-    value
-        .split('%')
-        .enumerate()
-        .map(|(i, part)| {
-            if i == 0 {
-                return part.replace('+', " ");
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
             }
-            let (hex, rest) = part.split_at(part.len().min(2));
-            match u8::from_str_radix(hex, 16) {
-                Ok(byte) => format!("{}{}", byte as char, rest),
-                Err(_) => format!("%{}", part),
+            b'%' if i + 3 <= bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(byte) => {
+                        out.push(byte);
+                        i += 3;
+                    }
+                    Err(_) => {
+                        out.push(b'%');
+                        i += 1;
+                    }
+                }
             }
-        })
-        .collect()
+            byte => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(feature = "web")]
@@ -478,5 +493,18 @@ pub fn Products() -> Element {
                 }
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "web"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_decode_handles_utf8_and_escapes() {
+        assert_eq!(percent_decode("%D1%82%D0%B5%D1%81%D1%82"), "тест");
+        assert_eq!(percent_decode("a+b%20c"), "a b c");
+        assert_eq!(percent_decode("100%"), "100%");
+        assert_eq!(percent_decode("%ZZ"), "%ZZ");
     }
 }

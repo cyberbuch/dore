@@ -22,7 +22,10 @@ pub async fn robots_txt() -> impl axum::response::IntoResponse {
     dotenvy::dotenv().ok();
     let base = std::env::var("PUBLIC_BASE_URL")
         .unwrap_or_else(|_| "http://127.0.0.1:8091".to_string());
-    let body = format!("User-agent: *\nAllow: /\n\nSitemap: {}/sitemap.xml\n", base.trim_end_matches('/'));
+    let body = format!(
+        "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /cart\nDisallow: /login\nDisallow: /account\nDisallow: /orders\nDisallow: /checkout\n\nSitemap: {}/sitemap.xml\n",
+        base.trim_end_matches('/')
+    );
     (
         [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
         body,

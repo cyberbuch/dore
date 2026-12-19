@@ -405,6 +405,34 @@ async fn security_headers(req: axum::extract::Request, next: axum::middleware::N
     res
 }
 
+/// Rate limit за публичните REST/GraphQL маршрути — 120 заявки/мин на IP.
+/// (Сървърните функции на приложението имат отделен лимит при login/checkout.)
+#[cfg(feature = "server")]
+async fn api_rate_limit(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    let path = req.uri().path().to_string();
+    if path.starts_with("/api/v1/") || path.starts_with("/api/v2/") {
+        let ip = req
+            .headers()
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.split(',').next())
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|| "unknown".to_string());
+        if !crate::server::ratelimit::hit(
+            &format!("api:{}", ip),
+            120,
+            std::time::Duration::from_secs(60),
+        ) {
+            return axum::response::Response::builder()
+                .status(axum::http::StatusCode::TOO_MANY_REQUESTS)
+                .header(axum::http::header::RETRY_AFTER, "60")
+                .body(axum::body::Body::from("rate limit exceeded"))
+                .unwrap_or_else(|_| axum::response::Response::new(axum::body::Body::from("rate limit exceeded")));
+        }
+    }
+    next.run(req).await
+}
+
 #[cfg(feature = "server")]
 async fn html_lang(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
     let lang = if req.uri().path().starts_with("/en") { "en" } else { "bg" };
@@ -713,6 +741,8 @@ fn main() {
                 .layer(axum::middleware::from_fn(legacy_product_redirect))
                 // Брояч на посещенията на витрината (конверсия на таблото).
                 .layer(axum::middleware::from_fn(count_visit))
+                // Rate limit за публичните API маршрути (/api/v1, /api/v2).
+                .layer(axum::middleware::from_fn(api_rate_limit))
                 // Security headers (CSP, X-Frame-Options и др.).
                 .layer(axum::middleware::from_fn(security_headers))
                 // `<html lang>` според локала в URL-а.

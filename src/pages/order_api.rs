@@ -1,4 +1,4 @@
-use crate::models::{
+use crate::models::{ORDER_STATUS_DONE, ORDER_STATUS_IN_PROGRESS, ORDER_STATUS_PAID,
     shipping_cents, AddressSnapshot, Coupon, Order, OrderLine,
     OrderLineReq, Product, RESERVATION_TTL_SECS, MAX_ORDER_LINES, ORDER_STATUS_NEW,
     ORDER_STATUS_PENDING_PAYMENT,
@@ -807,39 +807,52 @@ pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::erro
             .unwrap_or("")
             .to_string();
 
-        if status != ORDER_STATUS_PENDING_PAYMENT && status != ORDER_STATUS_NEW {
-            continue;
-        }
+        // Платена/в обработка поръчка: стокът вече е комитнат — маркираме
+        // резервацията като committed, без да връщаме reserved_quantity.
+        let paid_like = matches!(
+            status.as_str(),
+            s if s == ORDER_STATUS_PAID || s == ORDER_STATUS_IN_PROGRESS || s == ORDER_STATUS_DONE
+        );
 
         let mut statements: Vec<String> = Vec::new();
-        for (pid, vid, qty) in items.iter() {
-            match vid {
-                Some(vid) => statements.push(format!(
-                    "UPDATE variant SET reserved_quantity = reserved_quantity - {} \
-                     WHERE id = type::record({}) AND reserved_quantity >= {}",
-                    qty,
-                    sq(vid),
-                    qty
-                )),
-                None => statements.push(format!(
-                    "UPDATE product SET reserved_quantity = reserved_quantity - {} \
-                     WHERE id = type::record({}) AND reserved_quantity >= {}",
-                    qty,
-                    sq(pid),
-                    qty
-                )),
-            }
-        }
-        statements.push(format!(
-            "UPDATE stock_reservation SET status = 'released' WHERE order_id = type::record({}) \
-             AND status = 'active'",
-            sq(&oid)
-        ));
-        if status == ORDER_STATUS_PENDING_PAYMENT || status == ORDER_STATUS_NEW {
+        if paid_like {
             statements.push(format!(
-                "UPDATE orders SET status = 'cancelled' WHERE id = type::record({})",
+                "UPDATE stock_reservation SET status = 'committed' WHERE order_id = type::record({}) \
+                 AND status = 'active'",
                 sq(&oid)
             ));
+        } else {
+            // pending/new/cancelled/payment_failed — освобождаваме резервирания сток.
+            for (pid, vid, qty) in items.iter() {
+                match vid {
+                    Some(vid) => statements.push(format!(
+                        "UPDATE variant SET reserved_quantity = reserved_quantity - {} \
+                         WHERE id = type::record({}) AND reserved_quantity >= {}",
+                        qty,
+                        sq(vid),
+                        qty
+                    )),
+                    None => statements.push(format!(
+                        "UPDATE product SET reserved_quantity = reserved_quantity - {} \
+                         WHERE id = type::record({}) AND reserved_quantity >= {}",
+                        qty,
+                        sq(pid),
+                        qty
+                    )),
+                }
+            }
+            statements.push(format!(
+                "UPDATE stock_reservation SET status = 'released' WHERE order_id = type::record({}) \
+                 AND status = 'active'",
+                sq(&oid)
+            ));
+            // Само все още неплатени поръчки се отменят.
+            if status == ORDER_STATUS_PENDING_PAYMENT || status == ORDER_STATUS_NEW {
+                statements.push(format!(
+                    "UPDATE orders SET status = 'cancelled' WHERE id = type::record({})",
+                    sq(&oid)
+                ));
+            }
         }
 
         transaction_multi(statements).await?;

@@ -1,7 +1,7 @@
 use crate::components::common::{Alert, LoadingSpinner, Modal};
 use crate::components::catalog::Pagination;
 use crate::i18n::{self, tr};
-use crate::models::{AddressSnapshot, OrderLineReq, ROLE_ADMIN};
+use crate::models::{AddressSnapshot, OrderLineReq};
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
     CustomerRow, admin_bulk_set_order_status, admin_create_order, admin_list_customers,

@@ -1,6 +1,5 @@
 use crate::components::common::{Alert, Button, ConfirmModal, Modal};
 use crate::i18n::{self, tr};
-use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{admin_list_coupons, delete_coupon, save_coupon};
 use crate::pages::warehouse_api::stock_product_choices;

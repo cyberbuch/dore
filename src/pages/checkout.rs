@@ -18,19 +18,19 @@ pub fn Checkout() -> Element {
     let user = crate::auth::CURRENT_USER.read().clone();
     let authed = user.is_some();
 
-    let mut email = use_signal(|| {
+    let email = use_signal(|| {
         user.as_ref().map(|u| u.email.clone()).unwrap_or_default()
     });
-    let mut name = use_signal(String::new);
-    let mut phone = use_signal(String::new);
-    let mut street = use_signal(String::new);
-    let mut city = use_signal(String::new);
-    let mut country = use_signal(String::new);
+    let name = use_signal(String::new);
+    let phone = use_signal(String::new);
+    let street = use_signal(String::new);
+    let city = use_signal(String::new);
+    let country = use_signal(String::new);
     // Данни за фактура (юридическо лице)
     let mut buyer_legal = use_signal(|| false);
     let mut company = use_signal(String::new);
-    let mut eik = use_signal(String::new);
-    let mut vat_number = use_signal(String::new);
+    let eik = use_signal(String::new);
+    let vat_number = use_signal(String::new);
     let mut buyer_country = use_signal(|| "BG".to_string());
     let mut vies_checking = use_signal(|| false);
     let mut vies_result = use_signal(|| None::<ViesResult>);

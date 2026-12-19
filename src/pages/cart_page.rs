@@ -1,5 +1,4 @@
 use crate::cart::{self, cart_items};
-use crate::components::common::Button;
 use crate::i18n;
 use crate::models::{shipping_cents, CartItem, FREE_SHIPPING_OVER_CENTS};
 use dioxus::prelude::*;

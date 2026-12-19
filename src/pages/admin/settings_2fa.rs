@@ -68,7 +68,7 @@ pub fn TwoFactorCard() -> Element {
                                 class: "qr-img",
                                 alt: "2FA QR",
                                 style: "width: 200px; height: 200px; background: #fff; padding: 8px; border: 1px solid var(--border); border-radius: 8px;",
-                                src: {qr_data_url(&qr)}
+                                src: qr_data_url(&qr) 
                             }
                         }
                     }

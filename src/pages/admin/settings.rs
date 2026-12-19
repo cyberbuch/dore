@@ -35,7 +35,7 @@ pub fn AdminSettings() -> Element {
         return rsx! { div { class: "empty-state", h2 { {i18n::t("err.forbidden")} } } };
     }
 
-    let mut tick = use_signal(|| 0i32);
+    let tick = use_signal(|| 0i32);
     // Активен таб: general | smtp | s3.
     let mut tab = use_signal(|| "general".to_string());
     let mut loaded = use_signal(|| false);

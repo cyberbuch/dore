@@ -58,7 +58,7 @@ pub async fn save_preferences(
     token: String,
     prefs: Vec<Preference>,
 ) -> Result<(), ServerFnError> {
-    use crate::db::query;
+    
     use crate::db_helpers::sq;
 
     let user = crate::server::guard::require_user(&token).await?;

@@ -155,7 +155,7 @@ pub async fn delete_address(token: String, id: String) -> Result<(), ServerFnErr
 
 #[server]
 pub async fn set_default_address(token: String, id: String) -> Result<(), ServerFnError> {
-    use crate::db::query;
+    
     use crate::db_helpers::sq;
 
     let user = crate::server::guard::require_user(&token).await?;

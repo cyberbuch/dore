@@ -5,7 +5,6 @@
 
 use crate::models::{CartItem, OrderLineReq, ROLE_GUEST};
 use dioxus::prelude::*;
-use serde_json::Value;
 
 fn is_guest(user: &crate::models::User) -> bool {
     user.role == ROLE_GUEST
@@ -25,7 +24,7 @@ fn sq_rec_opt(value: &Option<String>) -> String {
 #[cfg(feature = "server")]
 async fn build_cart_item(product_id: &str, variant_id: Option<&str>, quantity: i64) -> Result<Option<CartItem>, String> {
     use crate::db::query;
-    use crate::db_helpers::{sq, sq_opt};
+    use crate::db_helpers::sq;
 
     let pid = if product_id.contains(':') {
         product_id.to_string()
@@ -97,8 +96,8 @@ async fn build_cart_item(product_id: &str, variant_id: Option<&str>, quantity: i
 /// (с реални цени/сток от каталога).
 #[server]
 pub async fn cart_sync(token: String, items: Vec<OrderLineReq>) -> Result<Vec<CartItem>, ServerFnError> {
-    use crate::db::{query, transaction_multi};
-    use crate::db_helpers::{sq, sq_opt};
+    use crate::db::transaction_multi;
+    use crate::db_helpers::sq;
 
     let user = crate::server::guard::require_user(&token).await?;
     if is_guest(&user) {
@@ -164,7 +163,7 @@ pub async fn cart_get(token: String) -> Result<Vec<CartItem>, ServerFnError> {
 #[server]
 pub async fn cart_merge_local(token: String, local: Vec<OrderLineReq>) -> Result<Vec<CartItem>, ServerFnError> {
     use crate::db::query;
-    use crate::db_helpers::{sq, sq_opt};
+    use crate::db_helpers::sq;
 
     let user = crate::server::guard::require_user(&token).await?;
     if is_guest(&user) {

@@ -118,7 +118,7 @@ pub async fn create_rma(
     reason: String,
 ) -> Result<Rma, ServerFnError> {
     use crate::db::query;
-    use crate::db_helpers::{sq, sq_opt};
+    use crate::db_helpers::sq;
 
     let user = crate::server::guard::require_user(&token).await?;
     let uid = user.id.clone().unwrap_or_default();

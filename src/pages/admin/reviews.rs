@@ -1,7 +1,6 @@
 use crate::components::catalog::{Pagination, StarRating};
 use crate::components::common::{Alert, ConfirmModal};
 use crate::i18n::{self, tr};
-use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::review_api::{
     admin_list_reviews, admin_set_review_approved, delete_review, AdminReviewRow,

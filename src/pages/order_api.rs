@@ -1,5 +1,5 @@
 use crate::models::{
-    coupon_discount_cents, shipping_cents, AddressSnapshot, Coupon, Order, OrderLine,
+    shipping_cents, AddressSnapshot, Coupon, Order, OrderLine,
     OrderLineReq, Product, RESERVATION_TTL_SECS, MAX_ORDER_LINES, ORDER_STATUS_NEW,
     ORDER_STATUS_PENDING_PAYMENT,
 };
@@ -761,7 +761,7 @@ pub async fn place_order(
 pub async fn sweep_expired_reservations(batch: i64) -> Result<usize, crate::error::AppError> {
     use crate::db::{query, transaction_multi};
     use crate::db_helpers::sq;
-    use crate::error::Result;
+    
     use std::collections::BTreeMap;
 
     let rows = query(&format!(

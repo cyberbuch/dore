@@ -1,7 +1,7 @@
 use crate::components::catalog::Pagination;
 use crate::components::common::{Alert, ConfirmModal};
 use crate::i18n::{self, tr};
-use crate::models::{ROLE_ADMIN, RMA_APPROVED, RMA_RECEIVED, RMA_REFUNDED, RMA_REJECTED, RMA_REQUESTED};
+use crate::models::{RMA_APPROVED, RMA_RECEIVED, RMA_REFUNDED, RMA_REJECTED, RMA_REQUESTED};
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::rma_api::{admin_list_rmas, admin_refund_rma, admin_set_rma_status};
 use dioxus::prelude::*;

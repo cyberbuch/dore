@@ -1,6 +1,5 @@
 use crate::components::common::{Alert, LoadingSpinner};
 use crate::i18n::{self, tr};
-use crate::models::ROLE_ADMIN;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{admin_dashboard, dashboard_charts, ChartData, DashboardStats};
 use dioxus::prelude::*;
@@ -15,7 +14,7 @@ pub fn AdminDashboard() -> Element {
         return rsx! { div { class: "empty-state", h2 { {i18n::t("err.forbidden")} } } };
     }
 
-    let mut tick = use_signal(|| 0i32);
+    let tick = use_signal(|| 0i32);
     let stats = use_server_future(move || {
         let token = crate::auth::sess_token();
         let _ = tick();

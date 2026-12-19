@@ -9,7 +9,7 @@ pub fn ReviewsSection(product_id: String) -> Element {
     i18n::subscribe();
     crate::auth::subscribe_user();
 
-    let mut page = use_signal(|| 1i64);
+    let page = use_signal(|| 1i64);
     let mut tick = use_signal(|| 0i32);
 
     let pid_for_fetch = product_id.clone();

@@ -564,7 +564,7 @@ pub async fn refund_payment(intent_id: &str, amount_cents: i64) -> Result<String
     if !intent_id.starts_with("pi_") {
         return Err(AppError::Stripe("err.refund_failed".to_string()));
     }
-    let mut fields: Vec<(String, String)> = vec![
+    let fields: Vec<(String, String)> = vec![
         ("payment_intent".to_string(), intent_id.to_string()),
         ("amount".to_string(), amount_cents.to_string()),
     ];

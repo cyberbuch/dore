@@ -22,7 +22,7 @@ pub async fn admin_list_products(
     limit: i64,
 ) -> Result<ProductList, ServerFnError> {
     use crate::db::query;
-    use crate::db_helpers::sq;
+    
 
     crate::server::guard::require_perm(&token, "catalog").await?;
 
@@ -2128,7 +2128,7 @@ pub async fn ai_generate_seo(
     lang: String,
 ) -> Result<SeoResult, ServerFnError> {
     use crate::db::query;
-    use crate::db_helpers::{sq, sq_opt};
+    use crate::db_helpers::sq;
 
     crate::server::guard::require_admin(&token).await?;
     let settings = load_ai_settings().await.map_err(ServerFnError::new)?;
@@ -2757,7 +2757,7 @@ pub async fn admin_import_products_csv(
     csv: String,
 ) -> Result<CsvImportReport, ServerFnError> {
     use crate::db::query;
-    use crate::db_helpers::{sq, sq_opt};
+    use crate::db_helpers::sq;
 
     crate::server::guard::require_perm(&token, "catalog").await?;
 

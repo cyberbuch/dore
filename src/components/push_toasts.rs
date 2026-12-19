@@ -13,7 +13,7 @@ struct Toast {
 #[component]
 pub fn PushToasts() -> Element {
     let mut toasts = use_signal(Vec::<Toast>::new);
-    let mut next_id = use_signal(|| 1u32);
+    let next_id = use_signal(|| 1u32);
     #[cfg(feature = "web")]
     let mut listener =
         use_signal(|| None::<wasm_bindgen::prelude::Closure<dyn FnMut(web_sys::MessageEvent)>>);

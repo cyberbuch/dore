@@ -1,7 +1,7 @@
 use crate::components::common::{Alert, Button, ConfirmModal, Modal};
 use crate::pages::catalog_api::list_categories;
 use crate::i18n::{self, tr};
-use crate::models::{Category, ROLE_ADMIN};
+use crate::models::Category;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{delete_category, save_category};
 use dioxus::prelude::*;

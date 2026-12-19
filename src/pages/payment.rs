@@ -1,7 +1,7 @@
 use crate::components::common::{Alert, Button};
 use crate::i18n::{self, tr};
 use crate::models::{
-    format_money, Order, ORDER_STATUS_CANCELLED, ORDER_STATUS_DONE, ORDER_STATUS_PAID,
+    ORDER_STATUS_CANCELLED, ORDER_STATUS_DONE, ORDER_STATUS_PAID,
     ORDER_STATUS_PAYMENT_FAILED, ORDER_STATUS_PENDING_PAYMENT,
 };
 use crate::pages::admin_api::{payment_providers, PaymentPluginInfo};

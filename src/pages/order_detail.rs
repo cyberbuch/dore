@@ -47,7 +47,7 @@ pub fn OrderDetail(id: String) -> Element {
     let mut pdf_busy = use_signal(|| None::<String>);
     let mut rma_reason = use_signal(String::new);
     let mut rma_error = use_signal(|| None::<String>);
-    let mut rma_busy = use_signal(|| false);
+    let _rma_busy = use_signal(|| false);
 
     let my_rmas = use_server_future(move || {
         let token = crate::auth::sess_token();

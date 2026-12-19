@@ -1,7 +1,7 @@
 use crate::components::common::{Alert, Button, ConfirmModal, Modal};
 use crate::components::catalog::Pagination;
 use crate::i18n::{self, tr};
-use crate::models::{Category, Product, ROLE_ADMIN};
+use crate::models::Product;
 use crate::pages::admin::nav::AdminNav;
 use crate::pages::admin_api::{
     add_product_stock, admin_list_products, ai_generate_seo, ai_translate_product,
@@ -26,7 +26,7 @@ pub fn AdminProducts() -> Element {
     }
 
     let mut tick = use_signal(|| 0i32);
-    let mut page = use_signal(|| 1i64);
+    let page = use_signal(|| 1i64);
     let mut editing = use_signal(|| None::<Product>);
     let mut modal_open = use_signal(|| false);
     let mut delete_id = use_signal(|| None::<String>);

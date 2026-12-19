@@ -17,8 +17,8 @@ pub fn AdminAudit() -> Element {
         return rsx! { div { class: "empty-state", h2 { {i18n::t("err.forbidden")} } } };
     }
 
-    let mut tick = use_signal(|| 0i32);
-    let mut page = use_signal(|| 1i64);
+    let tick = use_signal(|| 0i32);
+    let page = use_signal(|| 1i64);
 
     let current_page = page();
     let actions = use_server_future(move || {

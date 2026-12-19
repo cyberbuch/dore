@@ -20,7 +20,7 @@ fn smtp_field(label: String, value: Signal<String>) -> Element {
 pub fn SmtpCard() -> Element {
     i18n::subscribe();
 
-    let mut tick = use_signal(|| 0i32);
+    let tick = use_signal(|| 0i32);
     let mut smtp_loaded = use_signal(|| false);
     let mut f_smtp_host = use_signal(String::new);
     let mut f_smtp_port = use_signal(|| "465".to_string());

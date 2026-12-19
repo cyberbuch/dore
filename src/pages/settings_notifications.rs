@@ -19,7 +19,7 @@ pub fn NotificationSettings() -> Element {
         };
     }
 
-    let mut tick = use_signal(|| 0i32);
+    let tick = use_signal(|| 0i32);
     let mut edits = use_signal(|| Vec::<Preference>::new());
     let mut busy = use_signal(|| false);
     let mut error = use_signal(|| None::<String>);

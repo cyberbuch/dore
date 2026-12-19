@@ -382,6 +382,30 @@ fn patch_html_lang(html: &str, lang: &str) -> String {
 
 /// Middleware: за HTML отговорите поставя `lang` на `<html>` според пътя.
 #[cfg(feature = "server")]
+/// Security headers за всеки отговор (CSP е нарочен permissive заради inline
+/// стилове/скриптове на dioxus SSR; X-Frame-Options и останалите са строги).
+#[cfg(feature = "server")]
+async fn security_headers(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    use axum::http::header::*;
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(X_FRAME_OPTIONS, axum::http::HeaderValue::from_static("DENY"));
+    h.insert(X_CONTENT_TYPE_OPTIONS, axum::http::HeaderValue::from_static("nosniff"));
+    h.insert(REFERRER_POLICY, axum::http::HeaderValue::from_static("strict-origin-when-cross-origin"));
+    h.insert(
+        axum::http::header::HeaderName::from_static("permissions-policy"),
+        axum::http::HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+    );
+    h.insert(
+        CONTENT_SECURITY_POLICY,
+        axum::http::HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        ),
+    );
+    res
+}
+
+#[cfg(feature = "server")]
 async fn html_lang(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
     let lang = if req.uri().path().starts_with("/en") { "en" } else { "bg" };
     let res = next.run(req).await;
@@ -689,6 +713,8 @@ fn main() {
                 .layer(axum::middleware::from_fn(legacy_product_redirect))
                 // Брояч на посещенията на витрината (конверсия на таблото).
                 .layer(axum::middleware::from_fn(count_visit))
+                // Security headers (CSP, X-Frame-Options и др.).
+                .layer(axum::middleware::from_fn(security_headers))
                 // `<html lang>` според локала в URL-а.
                 .layer(axum::middleware::from_fn(html_lang));
             Ok::<_, anyhow::Error>(router)

@@ -48,8 +48,17 @@ fn endpoint() -> String {
 /// (преди изтичане) и допълнително при 401, а не само веднъж при старта.
 static AUTH_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Подновяваме преди изтичане (токенът е 60 мин).
-const AUTH_REFRESH_SECS: u64 = 50 * 60;
+/// Подновяваме преди изтичане (токенът е 60 мин). Интервалът може да се
+/// променя през DB_AUTH_REFRESH_SECS (полезно за тестове на re-auth пътя).
+fn auth_refresh_secs() -> u64 {
+    static V: OnceLock<u64> = OnceLock::new();
+    *V.get_or_init(|| {
+        env::var("DB_AUTH_REFRESH_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(50 * 60)
+    })
+}
 
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
@@ -60,11 +69,15 @@ fn now_secs() -> u64 {
 
 fn auth_expiring() -> bool {
     let at = AUTH_AT.load(std::sync::atomic::Ordering::Relaxed);
-    at == 0 || now_secs().saturating_sub(at) >= AUTH_REFRESH_SECS
+    at == 0 || now_secs().saturating_sub(at) >= auth_refresh_secs()
 }
 
 /// Влиза като root и избира namespace/database.
 async fn db_login(c: &Surreal<HttpClient>) -> std::result::Result<(), AttemptError> {
+    // При re-auth сесията пази стария (изтекъл) Bearer токен и SDK-то го
+    // праща заедно със signin — SurrealDB отговаря 401. invalidate() изчиства
+    // сесийния токен, за да мине чист signin с root credentials.
+    let _ = c.invalidate().await;
     c.signin(Root {
         username: CONFIG.user.clone(),
         password: CONFIG.pass.clone(),

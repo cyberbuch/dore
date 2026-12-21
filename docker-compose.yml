@@ -27,6 +27,7 @@ services:
       SURREAL_DB: doshop
       SURREAL_USER: root
       SURREAL_PASS: root
+      DB_AUTH_REFRESH_SECS: ${DB_AUTH_REFRESH_SECS:-3000}
       # Stripe — стойностите се задават в средата на хоста (не се комитват)
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
